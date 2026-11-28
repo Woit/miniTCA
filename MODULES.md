@@ -20,7 +20,7 @@ A module is registered with three adapters:
   and the global state.
 
 ```mermaid
-flowchart LR
+flowchart TB
     accTitle: How a module plugs into the global store
     accDescr: For each global action, the module's extract decides whether it cares. If so, in the reducer path deps are built, the local reducer runs and the result is written back. In the middleware path, which runs after all reducers, deps are built again, the local middleware runs and its actions are mapped through embed into the store's queue.
 
