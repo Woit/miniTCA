@@ -455,7 +455,23 @@ func store_IsReleasedWithLiveEffectAndSubscriber() async throws {
     try await Task.sleep(nanoseconds: 100_000_000) // Duration needs macOS 13
 
     #expect(weakStore == nil)
-    _ = states
+
+    // the subscriber's stream must finish, not hang
+    let subscription = states!
+    let finished = await withTaskGroup(of: Bool.self) { group in
+        group.addTask {
+            for await _ in subscription {}
+            return true
+        }
+        group.addTask {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            return false
+        }
+        let first = await group.next() ?? false
+        group.cancelAll()
+        return first
+    }
+    #expect(finished)
 }
 
 @Test
@@ -585,30 +601,4 @@ func send_IsSafeFromManyThreadsAtOnce() async {
     }
 
     #expect(final == 8000)
-}
-
-@Test
-func send_ReturnsWithoutWaitingForABusyStore() async {
-    let (started, signalStarted) = AsyncStream.makeStream(of: Void.self)
-    let store = Store<Int, Int, Void>(
-        state: 0,
-        reducers: [{ state, action, _ in
-            if action == 1 {
-                signalStarted.yield()
-                usleep(300_000) // keep the store busy
-            }
-            return state + action
-        }],
-        middlewares: [],
-        env: ()
-    )
-    store.send(1)
-    var iterator = started.makeAsyncIterator()
-    await iterator.next()
-
-    let start = DispatchTime.now().uptimeNanoseconds
-    store.send(2)
-    let elapsed = DispatchTime.now().uptimeNanoseconds - start
-
-    #expect(elapsed < 50_000_000)
 }

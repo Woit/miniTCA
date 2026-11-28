@@ -69,7 +69,7 @@ sequenceDiagram
     Q->>T: same action, same pass
     Note over T: extract → .checkTurnOn<br/>reduce: no change
     Note over Q,T: state published once for the whole pass
-    Q-)T: middleware(.checkTurnOn), deps.counterValue = 45
+    Note over T: after the pass, the store starts<br/>middleware(.checkTurnOn), deps.counterValue = 45
     T-)Q: 45 % 3 == 0 → .toggle(.set(true))
     Q->>C: extract → .reset: value = 0
     Q->>T: extract → .set(true): isOn = true

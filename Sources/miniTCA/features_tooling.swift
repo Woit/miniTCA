@@ -9,7 +9,7 @@ public protocol Module: Sendable {
     associatedtype ModuleState: Sendable & Equatable
     /// The actions this module understands.
     associatedtype ModuleAction: Sendable
-    /// What the module needs from the outside world, built per action by `makeDeps`.
+    /// What the module needs from the outside world, built by `makeDeps` before each `reduce` and `middleware` call.
     associatedtype ModuleDeps: Sendable
 
     /// Returns the next state for `action`. Synchronous and pure: read values from `deps`,
@@ -23,10 +23,11 @@ public protocol Module: Sendable {
     func middleware(_ state: ModuleState, action: ModuleAction, deps: ModuleDeps) async -> AsyncStream<ModuleAction>
 }
 
-/// A two-way route between an enum and one of its cases.
+/// A module's action route: which global actions reach it, and how its own actions go back.
 ///
 /// `extract` decides which global actions a module handles; it may also translate a foreign
 /// action into a local one. `embed` wraps the module's follow-up actions back into the global type.
+/// The two need not be inverses: `embed(extract(a))` is not `a` for a translated foreign action.
 public struct CasePath<Root, Value>: Sendable {
     /// Returns the local value for `Root`, or `nil` when the module should ignore it.
     public let extract: @Sendable (Root) -> Value?
