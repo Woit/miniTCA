@@ -115,7 +115,7 @@ public final class ModuleRegistry<GlobalState, GlobalAction: Sendable, GlobalEnv
 
     public func register<F: Module>(
         _ module: F,
-        state: WritableKeyPath<GlobalState, F.ModuleState> & Sendable,
+        state: any WritableKeyPath<GlobalState, F.ModuleState> & Sendable,
         action: CasePath<GlobalAction, F.ModuleAction>,
         makeDeps: @Sendable @escaping (GlobalEnv, GlobalState) -> F.ModuleDeps
     )

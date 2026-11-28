@@ -24,7 +24,7 @@ public final class ModuleRegistry<GlobalState, GlobalAction: Sendable, GlobalEnv
 
     public func register<F: Module>(
         _ module: F,
-        state: WritableKeyPath<GlobalState, F.ModuleState> & Sendable,
+        state: any WritableKeyPath<GlobalState, F.ModuleState> & Sendable,
         action: CasePath<GlobalAction, F.ModuleAction>,
         makeDeps: @Sendable @escaping (GlobalEnv, GlobalState) -> F.ModuleDeps
     ) {
@@ -57,7 +57,7 @@ struct AnyModule<GlobalState, GlobalAction: Sendable, GlobalEnv: Sendable> {
 
     init<SomeModule, LocalState, LocalAction, LocalDeps>(
         _ module: SomeModule,
-        state: WritableKeyPath<GlobalState, LocalState> & Sendable,
+        state: any WritableKeyPath<GlobalState, LocalState> & Sendable,
         action: CasePath<GlobalAction, LocalAction>,
         makeDeps: @Sendable @escaping (GlobalEnv, GlobalState) -> LocalDeps
     ) where
