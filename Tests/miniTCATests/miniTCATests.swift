@@ -156,8 +156,8 @@ func middleware_SeesPostReducerStateForRoutedAction() async {
     #expect(warmup?.counter.value == 44)
     #expect(warmup?.toggle.isOn == false)
 
-    // 44 + 1 + 42 = 87: divisible by 3 only if Toggle reads the post-reducer value
-    // without adding delta again (88 would mean delta was counted twice)
+    // Counter adds byInc + someGlobalInt (42): 44 + 1 + 42 = 87, divisible by 3.
+    // Toggle must read that post-reducer value as is; adding byInc again gives 88.
     await store.send(.counter(.increment(byInc: 1)))
 
     let final = await waitUntil(
@@ -460,18 +460,36 @@ func store_IsReleasedWithLiveEffectAndSubscriber() async throws {
 
 @Test
 func moduleReducer_ReadsTheEnvironmentPassedToStore() async {
+    // deps are the env itself, so the reducer writes whatever env it was given
     struct EnvEcho: Module {
-        var reduce: @Sendable (Int, Int, Int) -> Int { { _, _, deps in deps } }
+        var reduce: @Sendable (Int, Int, Int) -> Int { { _, _, env in env } }
         var middleware: @Sendable (Int, Int, Int) async -> AsyncStream<Int> { { _, _, _ in .none } }
     }
     let registry = ModuleRegistry<Int, Int, Int>()
-    registry.register(EnvEcho(), state: \.self, action: .init(extract: { $0 }, embed: { $0 }), makeDeps: { env, _ in env })
-    let store = Store(state: 0, reducers: registry.makeReducers(), middlewares: registry.makeMiddlewares(), env: 7)
+    registry.register(
+        EnvEcho(),
+        state: \.self,
+        action: .init(extract: { $0 }, embed: { $0 }),
+        makeDeps: { env, _ in env }
+    )
+    let store = Store(
+        state: 0,
+        reducers: registry.makeReducers(),
+        middlewares: registry.makeMiddlewares(),
+        env: 7
+    )
     let states = await store.stateStream()
 
     await store.send(1)
 
-    #expect(await waitUntil(stream: states, timeoutMs: 800) { $0 == 7 } == 7)
+    let final = await waitUntil(
+        stream: states,
+        timeoutMs: 800
+    ) { state in
+        state == 7
+    }
+
+    #expect(final == 7)
 }
 
 @Test
@@ -488,13 +506,36 @@ func registration_OrderDecidesWhatReducerDepsSee() async {
     func copied(writerFirst: Bool) async -> Int? {
         let registry = ModuleRegistry<Pair, Void, Void>()
         let route = CasePath<Void, Void>(extract: { $0 }, embed: { $0 })
-        let writer = { registry.register(Writer(), state: \.source, action: route, makeDeps: { _, _ in }) }
-        let copier = { registry.register(Copier(), state: \.copy, action: route, makeDeps: { _, state in state.source }) }
-        if writerFirst { writer(); copier() } else { copier(); writer() }
-        let store = Store(state: Pair(), reducers: registry.makeReducers(), middlewares: registry.makeMiddlewares(), env: ())
+        let registerWriter = {
+            registry.register(Writer(), state: \.source, action: route, makeDeps: { _, _ in })
+        }
+        let registerCopier = {
+            registry.register(Copier(), state: \.copy, action: route, makeDeps: { _, state in state.source })
+        }
+        if writerFirst {
+            registerWriter()
+            registerCopier()
+        } else {
+            registerCopier()
+            registerWriter()
+        }
+
+        let store = Store(
+            state: Pair(),
+            reducers: registry.makeReducers(),
+            middlewares: registry.makeMiddlewares(),
+            env: ()
+        )
         let states = await store.stateStream()
         await store.send(())
-        return await waitUntil(stream: states, timeoutMs: 800) { $0.source == 1 }?.copy
+
+        let final = await waitUntil(
+            stream: states,
+            timeoutMs: 800
+        ) { state in
+            state.source == 1
+        }
+        return final?.copy
     }
 
     #expect(await copied(writerFirst: true) == 1)

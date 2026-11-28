@@ -147,7 +147,8 @@ hop.
 
 ## Best practices
 
-- Keep `makeDeps` O(1) and side-effect free. It runs per module per action.
+- Keep `makeDeps` O(1) and side-effect free. For every action its module
+  extracts, it runs twice: once in the reducer path, once in the middleware path.
 - Keep `CasePath.extract` explicit and colocated with the global action type or
   module registration.
 - Match only the foreign actions the module really owns semantically.

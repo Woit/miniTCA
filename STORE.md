@@ -28,6 +28,8 @@ public typealias Middleware<State, Action, Environment> =
 
 - Reducers are pure and return a new State. They get the same `Environment` the
   Store was created with, so reducers and middlewares never see different ones.
+  A reducer may read values from the environment (a constant, a config flag);
+  calling its effects (clocks, network, `async` work) belongs in a middleware.
 - Middlewares are async and return an AsyncStream<Action>. Use .none when there
   is nothing to emit.
 
@@ -46,6 +48,7 @@ public typealias Middleware<State, Action, Environment> =
 Define your `State`, `Action`, and `Environment` types, then create a `Store`:
 
 ```swift
+import Foundation
 import miniTCA
 
 public struct AppState: Equatable, Sendable {
