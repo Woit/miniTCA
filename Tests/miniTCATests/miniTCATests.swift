@@ -326,7 +326,7 @@ func registration_OrderIsIrrelevantWhenDepsAreReadOnlyByMiddleware() async {
                 .counter($0)
             },
             makeDeps: { env, _ in
-                CounterModule.Deps(someOutterPersisValue: env.someGlobalInt)
+                CounterModule.Deps(someOuterPersistentValue: env.someGlobalInt)
             }
         )
 
@@ -398,8 +398,8 @@ func concurrency_BurstAcrossTasks_FinalStateSettles() async {
 
     await withTaskGroup(of: Void.self) { group in
         group.addTask {
-            for indx in 0 ..< 10 {
-                await store.send(.worker(.process("w\(indx)")))
+            for index in 0 ..< 10 {
+                await store.send(.worker(.process("w\(index)")))
             }
         }
         group.addTask {

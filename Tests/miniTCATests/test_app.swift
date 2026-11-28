@@ -19,7 +19,7 @@ struct CounterModule: Module {
     }
 
     struct Deps {
-        var someOutterPersisValue: Int
+        var someOuterPersistentValue: Int
     }
 
     var reduce: @Sendable (State, Action, Deps) -> State {
@@ -27,7 +27,7 @@ struct CounterModule: Module {
             var newState = state
             switch action {
             case let .increment(byInc: delta):
-                newState.value += delta + deps.someOutterPersisValue
+                newState.value += delta + deps.someOuterPersistentValue
 
             case .reset:
                 newState.value = 0
@@ -195,7 +195,7 @@ func makeStore() -> miniTCA.Store<AppState, AppAction, AppEnv> {
             .counter($0)
         },
         makeDeps: { env, _ in
-            CounterModule.Deps(someOutterPersisValue: env.someGlobalInt)
+            CounterModule.Deps(someOuterPersistentValue: env.someGlobalInt)
         }
     )
 
