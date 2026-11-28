@@ -1,0 +1,443 @@
+import Foundation
+import Testing
+@testable import miniTCA
+
+@Test
+func stateStream_EmitsInitialSnapshotOnSubscribe() async {
+    let store = makeStore()
+    let states = await store.stateStream()
+
+    let initial = await waitUntil(
+        stream: states,
+        timeoutMs: 200
+    ) { state in
+        state.counter.value == 0
+            && state.toggle.isOn == false
+            && state.worker.processed.isEmpty
+    }
+
+    #expect(initial != nil)
+}
+
+@Test
+func counter_IncrementsAndPersistsState() async {
+    let store = makeStore()
+    let states = await store.stateStream()
+
+    await store.send(.counter(.increment(byInc: 1)))
+
+    let updated = await waitUntil(
+        stream: states,
+        timeoutMs: 800
+    ) { state in
+        state.counter.value == 43
+            && state.toggle.isOn == false
+            && state.worker.processed.isEmpty
+    }
+
+    #expect(updated?.counter.value == 43)
+    #expect(updated?.toggle.isOn == false)
+    #expect(updated?.worker.processed.isEmpty == true)
+}
+
+@Test
+func counter_ResetRoutesToWorkerReset() async {
+    let store = makeStore()
+    let states = await store.stateStream()
+
+    await store.send(.counter(.increment(byInc: 1)))
+    _ = await waitUntil(
+        stream: states,
+        timeoutMs: 800
+    ) { state in
+        state.counter.value == 43
+    }
+
+    await store.send(.counter(.reset))
+
+    let reset = await waitUntil(
+        stream: states,
+        timeoutMs: 800
+    ) { state in
+        state.counter.value == 0
+            && state.worker.processed.contains("reset")
+    }
+
+    #expect(reset?.counter.value == 0)
+    #expect(reset?.worker.processed.contains("reset") == true)
+}
+
+@Test
+func toggle_SetTrueRoutesToCounterResetAndWorkerBoot() async {
+    let store = makeStore()
+    let states = await store.stateStream()
+
+    await store.send(.counter(.increment(byInc: 1)))
+    _ = await waitUntil(
+        stream: states,
+        timeoutMs: 800
+    ) { state in
+        state.counter.value == 43
+    }
+
+    await store.send(.toggle(.set(true)))
+
+    let routed = await waitUntil(
+        stream: states,
+        timeoutMs: 800
+    ) { state in
+        state.counter.value == 0
+            && state.toggle.isOn == true
+            && state.worker.processed.contains("boot")
+    }
+
+    #expect(routed?.counter.value == 0)
+    #expect(routed?.toggle.isOn == true)
+    #expect(routed?.worker.processed.contains("boot") == true)
+}
+
+@Test
+func counterIncrement_CanRouteToToggleCheckTurnOn() async {
+    let store = makeStore()
+    let states = await store.stateStream()
+
+    await store.send(.counter(.increment(byInc: 3)))
+
+    let final = await waitUntil(
+        stream: states,
+        timeoutMs: 1200
+    ) { state in
+        state.counter.value == 0
+            && state.toggle.isOn == true
+            && state.worker.processed.contains("boot")
+    }
+
+    #expect(final?.counter.value == 0)
+    #expect(final?.toggle.isOn == true)
+    #expect(final?.worker.processed.contains("boot") == true)
+}
+
+@Test
+func counterIncrement_DoesNotRouteToToggleWhenCheckFails() async {
+    let store = makeStore()
+    let states = await store.stateStream()
+
+    await store.send(.counter(.increment(byInc: 1)))
+
+    let final = await waitUntil(
+        stream: states,
+        timeoutMs: 800
+    ) { state in
+        state.counter.value == 43
+            && state.toggle.isOn == false
+            && state.worker.processed.isEmpty
+    }
+
+    #expect(final?.counter.value == 43)
+    #expect(final?.toggle.isOn == false)
+    #expect(final?.worker.processed.isEmpty == true)
+}
+
+@Test
+func middleware_SeesPostReducerStateForRoutedAction() async {
+    let store = makeStore()
+    let states = await store.stateStream()
+
+    await store.send(.counter(.increment(byInc: 2)))
+
+    let warmup = await waitUntil(
+        stream: states,
+        timeoutMs: 800
+    ) { state in
+        state.counter.value == 44 && state.toggle.isOn == false
+    }
+
+    #expect(warmup?.counter.value == 44)
+    #expect(warmup?.toggle.isOn == false)
+
+    await store.send(.counter(.increment(byInc: 2)))
+
+    let final = await waitUntil(
+        stream: states,
+        timeoutMs: 1200
+    ) { state in
+        state.counter.value == 0
+            && state.toggle.isOn == true
+            && state.worker.processed.contains("boot")
+    }
+
+    #expect(final?.counter.value == 0)
+    #expect(final?.toggle.isOn == true)
+    #expect(final?.worker.processed.contains("boot") == true)
+}
+
+@Test
+func globalView_RecomputedForEachAction() async {
+    let store = makeStore()
+    let states = await store.stateStream()
+
+    await store.send(.counter(.increment(byInc: 2)))
+
+    let afterCounter = await waitUntil(
+        stream: states,
+        timeoutMs: 800
+    ) { state in
+        state.counter.value == 44 && state.toggle.isOn == false
+    }
+
+    #expect(afterCounter?.counter.value == 44)
+
+    await store.send(.toggle(.checkTurnOn(delta: 1)))
+
+    let final = await waitUntil(
+        stream: states,
+        timeoutMs: 1200
+    ) { state in
+        state.counter.value == 0
+            && state.toggle.isOn == true
+            && state.worker.processed.contains("boot")
+    }
+
+    #expect(final?.counter.value == 0)
+    #expect(final?.toggle.isOn == true)
+    #expect(final?.worker.processed.contains("boot") == true)
+}
+
+@Test
+func worker_LocalActionDoesNotTriggerForeignRoutes() async {
+    let store = makeStore()
+    let states = await store.stateStream()
+
+    await store.send(.worker(.process("own")))
+
+    let updated = await waitUntil(
+        stream: states,
+        timeoutMs: 800
+    ) { state in
+        state.worker.processed.contains("own")
+    }
+
+    #expect(updated?.worker.processed.contains("own") == true)
+    #expect(updated?.worker.processed.contains("boot") == false)
+    #expect(updated?.worker.processed.contains("reset") == false)
+    #expect(updated?.counter.value == 0)
+    #expect(updated?.toggle.isOn == false)
+}
+
+@Test
+func noopAction_ProducesNoStateChange() async {
+    let store = makeStore()
+    let states = await store.stateStream()
+
+    _ = await waitUntil(
+        stream: states,
+        timeoutMs: 50
+    ) { _ in
+        false
+    }
+
+    await store.send(.toggle(.set(false)))
+
+    let changed = await waitUntil(
+        stream: states,
+        timeoutMs: 200
+    ) { state in
+        state.counter.value != 0
+            || state.toggle.isOn == true
+            || !state.worker.processed.isEmpty
+    }
+
+    #expect(changed == nil)
+}
+
+@Test
+func registration_OrderDoesNotAffectFinalSemantics() async {
+    let storeA = makeStore()
+    let statesA = await storeA.stateStream()
+
+    func makeStoreShuffled() -> Store<AppState, AppAction, AppEnv> {
+        let env = AppEnv(
+            someGlobalInt: 42,
+            now: { .now },
+            process: { $0 }
+        )
+        let registry = ModuleRegistry<AppState, AppAction, AppEnv>()
+
+        registry.register(
+            WorkerModule(),
+            state: \.worker,
+            action: .init {
+                switch $0 {
+                case let .worker(value):
+                    value
+
+                case .toggle(.set(true)):
+                    .process("boot")
+
+                case .counter(.reset):
+                    .process("reset")
+
+                default:
+                    nil
+                }
+            } embed: {
+                .worker($0)
+            },
+            makeDeps: { env, _ in
+                WorkerModule.Deps(process: env.process)
+            }
+        )
+
+        registry.register(
+            ToggleModule(),
+            state: \.toggle,
+            action: .init {
+                switch $0 {
+                case let .toggle(value):
+                    value
+
+                case let .counter(.increment(byInc: delta)):
+                    .checkTurnOn(delta: delta)
+
+                default:
+                    nil
+                }
+            } embed: {
+                .toggle($0)
+            },
+            makeDeps: { env, state in
+                ToggleModule.Deps(
+                    now: env.now,
+                    counterValue: state.counter.value
+                )
+            }
+        )
+
+        registry.register(
+            CounterModule(),
+            state: \.counter,
+            action: .init {
+                switch $0 {
+                case let .counter(value):
+                    value
+
+                case .toggle(.set(true)):
+                    .reset
+
+                default:
+                    nil
+                }
+            } embed: {
+                .counter($0)
+            },
+            makeDeps: { env, _ in
+                CounterModule.Deps(someOutterPersisValue: env.someGlobalInt)
+            }
+        )
+
+        return Store(
+            state: AppState(),
+            reducers: registry.makeReducers(env),
+            middlewares: registry.makeMiddlewares(),
+            env: env,
+            logger: nil
+        )
+    }
+
+    let storeB = makeStoreShuffled()
+    let statesB = await storeB.stateStream()
+
+    await storeA.send(.counter(.increment(byInc: 3)))
+    await storeB.send(.counter(.increment(byInc: 3)))
+
+    let finalA = await waitUntil(
+        stream: statesA,
+        timeoutMs: 1200
+    ) { state in
+        state.counter.value == 0
+            && state.toggle.isOn == true
+            && state.worker.processed.contains("boot")
+    }
+
+    let finalB = await waitUntil(
+        stream: statesB,
+        timeoutMs: 1200
+    ) { state in
+        state.counter.value == 0
+            && state.toggle.isOn == true
+            && state.worker.processed.contains("boot")
+    }
+
+    #expect(finalA == finalB)
+    #expect(finalA?.counter.value == 0)
+    #expect(finalA?.toggle.isOn == true)
+    #expect(finalA?.worker.processed.contains("boot") == true)
+}
+
+@Test
+func repeatedRoutedGlobalAction_ReTriggersEffects() async {
+    let store = makeStore()
+    let states = await store.stateStream()
+
+    await store.send(.toggle(.set(true)))
+    await store.send(.toggle(.set(true)))
+
+    let final = await waitUntil(
+        stream: states,
+        timeoutMs: 1200
+    ) { state in
+        state.toggle.isOn == true
+            && state.counter.value == 0
+            && state.worker.processed.filter { $0 == "boot" }.count == 2
+    }
+
+    #expect(final?.toggle.isOn == true)
+    #expect(final?.counter.value == 0)
+    #expect(final?.worker.processed.filter { $0 == "boot" }.count == 2)
+}
+
+@Test
+func concurrency_BurstAcrossTasks_FinalStateSettles() async {
+    let store = makeStore()
+    let states = await store.stateStream()
+
+    await withTaskGroup(of: Void.self) { group in
+        group.addTask {
+            for indx in 0 ..< 10 {
+                await store.send(.worker(.process("w\(indx)")))
+            }
+        }
+        group.addTask {
+            for _ in 0 ..< 5 {
+                await store.send(.toggle(.set(true)))
+            }
+        }
+        group.addTask {
+            for _ in 0 ..< 5 {
+                await store.send(.counter(.reset))
+            }
+        }
+    }
+
+    let final = await waitUntil(
+        stream: states,
+        timeoutMs: 2000
+    ) { state in
+        let processed = state.worker.processed
+        let workerCount = processed.filter { $0.hasPrefix("w") }.count
+        let bootCount = processed.filter { $0 == "boot" }.count
+        let resetCount = processed.filter { $0 == "reset" }.count
+
+        return workerCount == 10
+            && bootCount == 5
+            && resetCount == 5
+            && state.counter.value == 0
+            && state.toggle.isOn == true
+    }
+
+    #expect(final?.worker.processed.filter { $0.hasPrefix("w") }.count == 10)
+    #expect(final?.worker.processed.filter { $0 == "boot" }.count == 5)
+    #expect(final?.worker.processed.filter { $0 == "reset" }.count == 5)
+    #expect(final?.counter.value == 0)
+    #expect(final?.toggle.isOn == true)
+}
