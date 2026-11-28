@@ -30,7 +30,7 @@ public typealias Middleware<State, Action, Environment> =
   Store was created with, so reducers and middlewares never see different ones.
   A reducer may read values from the environment (a constant, a config flag);
   calling its effects (clocks, network, `async` work) belongs in a middleware.
-- Middlewares are async and return an AsyncStream<Action>. Use .none when there
+- Middlewares are async and return an `AsyncStream<Action>`. Use `.none` when there
   is nothing to emit.
 
 ## Performance notes
@@ -108,7 +108,7 @@ await store.send(.decrement)
 
 ## Observing State
 
-`stateStream()` returns an AsyncStream<State>. The stream emits the **initial**
+`stateStream()` returns an `AsyncStream<State>`. The stream emits the **initial**
 snapshot once you subscribe and then emits on **every meaningful change**.
 
 Subscribe to state changes using `stateStream`:

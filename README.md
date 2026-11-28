@@ -15,7 +15,7 @@ efficient manner.
 - **State and Action Logging**: Optional logging for debugging and monitoring.
 - **AsyncStream Utilities**: Includes syntax sugar and extensions for working
   with `AsyncStream` (`.none`, `.just()`, `.seq([])`, or just map another
-  stream)
+  stream).
 
 ## Installation
 
@@ -41,12 +41,12 @@ Then, include it in the target dependencies (optionally):
 
 ## Usage
 
-Main part and heart of this framework is `Store`, you can read more here:
+The heart of this framework is `Store`; you can read more here:
 
 - [STORE.md](STORE.md) — Store runtime, data flow, async streams, logging,
   testing tips
 
-Also, for a projects with a lot of "modules" (incapsulating some business logic)
+Also, for projects with a lot of "modules" (encapsulating some business logic)
 you may use helpful tooling:
 
 - [MODULES.md](MODULES.md) — Modules tooling: `Module`, `AnyModule`, `CasePath`,
