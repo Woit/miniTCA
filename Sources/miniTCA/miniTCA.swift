@@ -25,8 +25,12 @@ public final actor Store<State: Equatable & Sendable, Action: Sendable, Environm
         self.env = env
         self.logger = logger
 
-        Task {
-            await runLoop()
+        // weak: the store must be able to die; deinit finishes `actions` and ends this loop
+        let actions = _actions
+        Task { [weak self] in
+            for await action in actions {
+                await self?.process(action)
+            }
         }
     }
 
@@ -37,8 +41,8 @@ public final actor Store<State: Equatable & Sendable, Action: Sendable, Environm
     public func stateStream() -> AsyncStream<State> {
         let (stream, continuation) = AsyncStream<State>.makeStream()
         let id = addSubscriber(continuation)
-        continuation.onTermination = { @Sendable _ in
-            Task { await self.removeSubscriber(id) }
+        continuation.onTermination = { @Sendable [weak self] _ in
+            Task { await self?.removeSubscriber(id) }
         }
         continuation.yield(_state)
         return stream
@@ -60,33 +64,33 @@ public final actor Store<State: Equatable & Sendable, Action: Sendable, Environm
         }
     }
 
-    private func runLoop() async {
-        for await action in _actions {
-            // reduce state and collect effects
-            let newState = reducers.reduce(_state) { state, reducer in
-                reducer(state, action)
-            }
+    private func process(_ action: Action) {
+        // reduce state and collect effects
+        let newState = reducers.reduce(_state) { state, reducer in
+            reducer(state, action)
+        }
 
-            // log state and action if logger is provided
-            if let logger = logger {
-                logger.1(action)
-                logger.0(newState)
-            }
+        // log state and action if logger is provided
+        if let logger = logger {
+            logger.1(action)
+            logger.0(newState)
+        }
 
-            // update state to all consumers
-            // only if changed
-            let changed = newState != _state
-            _state = newState
-            if changed {
-                yieldState()
-            }
+        // update state to all consumers
+        // only if changed
+        let changed = newState != _state
+        _state = newState
+        if changed {
+            yieldState()
+        }
 
-            // handle effects
-            for middleware in middlewares {
-                Task {
-                    for await action in await middleware(newState, action, env) {
-                        send(action)
-                    }
+        // handle effects; tasks capture the continuation, not the store,
+        // so a running effect does not keep a dead store alive
+        let (env, continuation) = (env, actionsContinuation)
+        for middleware in middlewares {
+            Task {
+                for await action in await middleware(newState, action, env) {
+                    continuation.yield(action)
                 }
             }
         }

@@ -441,3 +441,24 @@ func concurrency_BurstAcrossTasks_FinalStateSettles() async {
     #expect(final?.counter.value == 0)
     #expect(final?.toggle.isOn == true)
 }
+
+@Test
+func store_IsReleasedWithLiveEffectAndSubscriber() async throws {
+    weak var weakStore: Store<Int, Int, Void>?
+    var states: AsyncStream<Int>?
+    do {
+        let store = Store<Int, Int, Void>(
+            state: 0,
+            reducers: [{ state, action in state + action }],
+            middlewares: [{ _, _, _ in AsyncStream { _ in } }], // effect that never finishes
+            env: ()
+        )
+        weakStore = store
+        states = await store.stateStream()
+        await store.send(1)
+    }
+    try await Task.sleep(for: .milliseconds(100))
+
+    #expect(weakStore == nil)
+    _ = states
+}
