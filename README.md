@@ -79,6 +79,17 @@ that fails if a middleware ever runs on the store's actor.
 - [STORE.md](STORE.md): the exact runtime semantics of `Store`: ordering, lifetime, cost, testing.
 - [MODULES.md](MODULES.md): splitting a large app into modules with `Module`, `ActionRoute` and `ModuleRegistry`.
 
+## Source stability
+
+miniTCA follows [Semantic Versioning](https://semver.org). The public API is every
+declaration marked `public` in the `miniTCA` module, together with the runtime
+semantics documented in [STORE.md](STORE.md) and [MODULES.md](MODULES.md): ordering,
+lifetime, and what each reducer and middleware sees. Breaking changes to either,
+in source or in behavior, come only in a new major version.
+
+Raising the minimum Swift or platform versions is not a breaking change: it comes
+in a minor release and is called out in the release notes.
+
 ## Installation
 
 ```swift
