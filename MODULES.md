@@ -14,7 +14,7 @@ Contents: [Explanation](#explanation) · [How-to](#how-to) · [Reference](#refer
 A module is registered with three adapters:
 
 - a **key path** to its slice of the global state;
-- a **`CasePath`** that picks the global actions it handles (`extract`) and
+- a **`ActionRoute`** that picks the global actions it handles (`extract`) and
   wraps its follow-up actions back (`embed`);
 - **`makeDeps`**, which builds its dependencies from the store's environment
   and the global state.
@@ -132,7 +132,7 @@ func makeStore() -> Store<AppState, AppAction, AppEnv> {
     registry.register(
         CounterModule(),
         state: \.counter,
-        action: CasePath(
+        action: ActionRoute(
             extract: { if case let .counter(action) = $0 { action } else { nil } },
             embed: { .counter($0) }
         ),
@@ -171,10 +171,10 @@ public protocol Module: Sendable {
     func middleware(_ state: ModuleState, action: ModuleAction, deps: ModuleDeps) async -> AsyncStream<ModuleAction>
 }
 
-public struct CasePath<Root, Value>: Sendable {
-    public let extract: @Sendable (Root) -> Value?
-    public let embed: @Sendable (Value) -> Root
-    public init(extract: @Sendable @escaping (Root) -> Value?, embed: @Sendable @escaping (Value) -> Root)
+public struct ActionRoute<GlobalAction, LocalAction>: Sendable {
+    public let extract: @Sendable (GlobalAction) -> LocalAction?
+    public let embed: @Sendable (LocalAction) -> GlobalAction
+    public init(extract: @Sendable @escaping (GlobalAction) -> LocalAction?, embed: @Sendable @escaping (LocalAction) -> GlobalAction)
 }
 
 public final class ModuleRegistry<GlobalState, GlobalAction: Sendable, GlobalEnv: Sendable> {
@@ -183,7 +183,7 @@ public final class ModuleRegistry<GlobalState, GlobalAction: Sendable, GlobalEnv
     public func register<F: Module>(
         _ module: F,
         state: any WritableKeyPath<GlobalState, F.ModuleState> & Sendable,
-        action: CasePath<GlobalAction, F.ModuleAction>,
+        action: ActionRoute<GlobalAction, F.ModuleAction>,
         makeDeps: @Sendable @escaping (GlobalEnv, GlobalState) -> F.ModuleDeps
     )
 

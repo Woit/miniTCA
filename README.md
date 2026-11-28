@@ -49,7 +49,7 @@ The heart of this framework is `Store`; you can read more here:
 Also, for projects with a lot of "modules" (encapsulating some business logic)
 you may use helpful tooling:
 
-- [MODULES.md](MODULES.md) — Modules tooling: `Module`, `CasePath`, `ModuleRegistry`
+- [MODULES.md](MODULES.md) — Modules tooling: `Module`, `ActionRoute`, `ModuleRegistry`
 
 ## Contributing
 

@@ -28,14 +28,14 @@ public protocol Module: Sendable {
 /// `extract` decides which global actions a module handles; it may also translate a foreign
 /// action into a local one. `embed` wraps the module's follow-up actions back into the global type.
 /// The two need not be inverses: `embed(extract(a))` is not `a` for a translated foreign action.
-public struct CasePath<Root, Value>: Sendable {
-    /// Returns the local value for `Root`, or `nil` when the module should ignore it.
-    public let extract: @Sendable (Root) -> Value?
-    /// Wraps a local value back into `Root`.
-    public let embed: @Sendable (Value) -> Root
+public struct ActionRoute<GlobalAction, LocalAction>: Sendable {
+    /// Returns the module's action for a global one, or `nil` when the module should ignore it.
+    public let extract: @Sendable (GlobalAction) -> LocalAction?
+    /// Wraps one of the module's actions into a global one.
+    public let embed: @Sendable (LocalAction) -> GlobalAction
 
     /// Creates a route from its two directions.
-    public init(extract: @Sendable @escaping (Root) -> Value?, embed: @Sendable @escaping (Value) -> Root) {
+    public init(extract: @Sendable @escaping (GlobalAction) -> LocalAction?, embed: @Sendable @escaping (LocalAction) -> GlobalAction) {
         self.extract = extract
         self.embed = embed
     }
@@ -68,7 +68,7 @@ public final class ModuleRegistry<GlobalState, GlobalAction: Sendable, GlobalEnv
     public func register<F: Module>(
         _ module: F,
         state: any WritableKeyPath<GlobalState, F.ModuleState> & Sendable,
-        action: CasePath<GlobalAction, F.ModuleAction>,
+        action: ActionRoute<GlobalAction, F.ModuleAction>,
         makeDeps: @Sendable @escaping (GlobalEnv, GlobalState) -> F.ModuleDeps
     ) {
         let anyModule = AnyModule(
@@ -99,7 +99,7 @@ struct AnyModule<GlobalState, GlobalAction: Sendable, GlobalEnv: Sendable> {
     init<SomeModule, LocalState, LocalAction, LocalDeps>(
         _ module: SomeModule,
         state: any WritableKeyPath<GlobalState, LocalState> & Sendable,
-        action: CasePath<GlobalAction, LocalAction>,
+        action: ActionRoute<GlobalAction, LocalAction>,
         makeDeps: @Sendable @escaping (GlobalEnv, GlobalState) -> LocalDeps
     ) where
         SomeModule: Module,

@@ -521,7 +521,7 @@ func registration_OrderDecidesWhatReducerDepsSee() async {
     }
     func copied(writerFirst: Bool) async -> Int? {
         let registry = ModuleRegistry<Pair, Void, Void>()
-        let route = CasePath<Void, Void>(extract: { $0 }, embed: { $0 })
+        let route = ActionRoute<Void, Void>(extract: { $0 }, embed: { $0 })
         let registerWriter = {
             registry.register(Writer(), state: \.source, action: route, makeDeps: { _, _ in })
         }
