@@ -1,5 +1,3 @@
-import Foundation
-
 // MARK: - Store
 public final actor Store<State: Equatable & Sendable, Action: Sendable, Environment: Sendable> {
     public typealias Reducer = @Sendable (State, Action) -> State
@@ -16,7 +14,8 @@ public final actor Store<State: Equatable & Sendable, Action: Sendable, Environm
     private let logger: (StateLogger, ActionLogger)?
 
     private let (_actions, actionsContinuation) = AsyncStream.makeStream(of: Action.self, bufferingPolicy: .unbounded)
-    private var subscriberContinuations: [UUID: AsyncStream<State>.Continuation] = [:]
+    private var subscriberContinuations: [Int: AsyncStream<State>.Continuation] = [:]
+    private var nextSubscriberID = 0
 
     public init(state: State, reducers: [Reducer], middlewares: [Middleware], env: Environment, logger: (StateLogger, ActionLogger)? = nil) {
         _state = state
@@ -48,13 +47,14 @@ public final actor Store<State: Equatable & Sendable, Action: Sendable, Environm
         return stream
     }
 
-    private func addSubscriber(_ continuation: AsyncStream<State>.Continuation) -> UUID {
-        let id = UUID()
+    private func addSubscriber(_ continuation: AsyncStream<State>.Continuation) -> Int {
+        let id = nextSubscriberID
+        nextSubscriberID += 1
         subscriberContinuations[id] = continuation
         return id
     }
 
-    private func removeSubscriber(_ id: UUID) {
+    private func removeSubscriber(_ id: Int) {
         subscriberContinuations[id] = nil
     }
 
@@ -113,15 +113,15 @@ public extension AsyncStream {
         }
     }
 
-    static func just<T: Sendable>(_ element: T) -> AsyncStream<T> {
-        AsyncStream<T> { continuation in
+    static func just(_ element: Element) -> AsyncStream<Element> where Element: Sendable {
+        AsyncStream { continuation in
             continuation.yield(element)
             continuation.finish()
         }
     }
 
-    static func seq<T: Sendable>(_ elements: [T]) -> AsyncStream<T> {
-        AsyncStream<T> { continuation in
+    static func seq(_ elements: [Element]) -> AsyncStream<Element> where Element: Sendable {
+        AsyncStream { continuation in
             for element in elements {
                 continuation.yield(element)
             }
@@ -168,12 +168,7 @@ public extension AsyncStream {
 // MARK: - Async merge several streams
 public extension AsyncStream where Element: Sendable {
     static func merge(_ parts: [AsyncStream<Element>]) -> AsyncStream<Element> {
-        guard !parts.isEmpty else {
-            return AsyncStream { continuation in
-                continuation.finish()
-            }
-        }
-        return AsyncStream { continuation in
+        AsyncStream { continuation in
             let runner = Task {
                 await withTaskGroup(of: Void.self) { group in
                     for part in parts {

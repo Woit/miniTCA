@@ -1,5 +1,3 @@
-import Foundation
-
 // MARK: - Public API
 public protocol Module: Sendable {
     associatedtype ModuleState: Sendable & Equatable
