@@ -10,6 +10,9 @@
     </marker>
   </defs>
 
+  <!-- opaque: GitHub may pick this variant for the other theme -->
+  <rect width="960" height="520" rx="12" fill="#0d1117"/>
+
   <g font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif" fill="#e6edf3">
 
     <!-- the loop: clockwise along one ellipse -->
