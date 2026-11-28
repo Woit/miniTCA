@@ -24,7 +24,7 @@ func counter_IncrementsAndPersistsState() async {
     let store = makeStore()
     let states = await store.stateStream()
 
-    await store.send(.counter(.increment(byInc: 1)))
+    store.send(.counter(.increment(byInc: 1)))
 
     let updated = await waitUntil(
         stream: states,
@@ -45,7 +45,7 @@ func counter_ResetRoutesToWorkerReset() async {
     let store = makeStore()
     let states = await store.stateStream()
 
-    await store.send(.counter(.increment(byInc: 1)))
+    store.send(.counter(.increment(byInc: 1)))
     _ = await waitUntil(
         stream: states,
         timeoutMs: 800
@@ -53,7 +53,7 @@ func counter_ResetRoutesToWorkerReset() async {
         state.counter.value == 43
     }
 
-    await store.send(.counter(.reset))
+    store.send(.counter(.reset))
 
     let reset = await waitUntil(
         stream: states,
@@ -72,7 +72,7 @@ func toggle_SetTrueRoutesToCounterResetAndWorkerBoot() async {
     let store = makeStore()
     let states = await store.stateStream()
 
-    await store.send(.counter(.increment(byInc: 1)))
+    store.send(.counter(.increment(byInc: 1)))
     _ = await waitUntil(
         stream: states,
         timeoutMs: 800
@@ -80,7 +80,7 @@ func toggle_SetTrueRoutesToCounterResetAndWorkerBoot() async {
         state.counter.value == 43
     }
 
-    await store.send(.toggle(.set(true)))
+    store.send(.toggle(.set(true)))
 
     let routed = await waitUntil(
         stream: states,
@@ -101,7 +101,7 @@ func counterIncrement_CanRouteToToggleCheckTurnOn() async {
     let store = makeStore()
     let states = await store.stateStream()
 
-    await store.send(.counter(.increment(byInc: 3)))
+    store.send(.counter(.increment(byInc: 3)))
 
     let final = await waitUntil(
         stream: states,
@@ -122,10 +122,10 @@ func counterIncrement_DoesNotRouteToToggleWhenCheckFails() async {
     let store = makeStore()
     let states = await store.stateStream()
 
-    await store.send(.counter(.increment(byInc: 1)))
+    store.send(.counter(.increment(byInc: 1)))
     // barrier: by the time it is processed, Toggle's checkTurnOn effect has had its turn
     // ponytail: best-effort, the store has no "effects settled" signal
-    await store.send(.worker(.process("barrier")))
+    store.send(.worker(.process("barrier")))
 
     let final = await waitUntil(
         stream: states,
@@ -144,7 +144,7 @@ func middleware_SeesPostReducerStateForRoutedAction() async {
     let store = makeStore()
     let states = await store.stateStream()
 
-    await store.send(.counter(.increment(byInc: 2)))
+    store.send(.counter(.increment(byInc: 2)))
 
     let warmup = await waitUntil(
         stream: states,
@@ -158,7 +158,7 @@ func middleware_SeesPostReducerStateForRoutedAction() async {
 
     // Counter adds byInc + someGlobalInt (42): 44 + 1 + 42 = 87, divisible by 3.
     // Toggle must read that post-reducer value as is; adding byInc again gives 88.
-    await store.send(.counter(.increment(byInc: 1)))
+    store.send(.counter(.increment(byInc: 1)))
 
     let final = await waitUntil(
         stream: states,
@@ -179,7 +179,7 @@ func globalView_RecomputedForEachAction() async {
     let store = makeStore()
     let states = await store.stateStream()
 
-    await store.send(.counter(.increment(byInc: 2)))
+    store.send(.counter(.increment(byInc: 2)))
 
     let afterCounter = await waitUntil(
         stream: states,
@@ -191,8 +191,8 @@ func globalView_RecomputedForEachAction() async {
     #expect(afterCounter?.counter.value == 44)
 
     // reset is not routed to Toggle, so only an explicit check can observe the new 0
-    await store.send(.counter(.reset))
-    await store.send(.toggle(.checkTurnOn))
+    store.send(.counter(.reset))
+    store.send(.toggle(.checkTurnOn))
 
     let final = await waitUntil(
         stream: states,
@@ -213,7 +213,7 @@ func worker_LocalActionDoesNotTriggerForeignRoutes() async {
     let store = makeStore()
     let states = await store.stateStream()
 
-    await store.send(.worker(.process("own")))
+    store.send(.worker(.process("own")))
 
     let updated = await waitUntil(
         stream: states,
@@ -237,8 +237,8 @@ func noopAction_ProducesNoStateChange() async {
 
     // no-op first, then a real change: if the no-op emitted,
     // the next snapshot would equal the initial one
-    await store.send(.toggle(.set(false)))
-    await store.send(.counter(.increment(byInc: 1)))
+    store.send(.toggle(.set(false)))
+    store.send(.counter(.increment(byInc: 1)))
 
     let next = await states.next()
     #expect(next != initial)
@@ -342,8 +342,8 @@ func registration_OrderIsIrrelevantWhenDepsAreReadOnlyByMiddleware() async {
     let storeB = makeStoreShuffled()
     let statesB = await storeB.stateStream()
 
-    await storeA.send(.counter(.increment(byInc: 3)))
-    await storeB.send(.counter(.increment(byInc: 3)))
+    storeA.send(.counter(.increment(byInc: 3)))
+    storeB.send(.counter(.increment(byInc: 3)))
 
     let finalA = await waitUntil(
         stream: statesA,
@@ -374,8 +374,8 @@ func repeatedRoutedGlobalAction_ReTriggersEffects() async {
     let store = makeStore()
     let states = await store.stateStream()
 
-    await store.send(.toggle(.set(true)))
-    await store.send(.toggle(.set(true)))
+    store.send(.toggle(.set(true)))
+    store.send(.toggle(.set(true)))
 
     let final = await waitUntil(
         stream: states,
@@ -399,17 +399,17 @@ func concurrency_BurstAcrossTasks_FinalStateSettles() async {
     await withTaskGroup(of: Void.self) { group in
         group.addTask {
             for index in 0 ..< 10 {
-                await store.send(.worker(.process("w\(index)")))
+                store.send(.worker(.process("w\(index)")))
             }
         }
         group.addTask {
             for _ in 0 ..< 5 {
-                await store.send(.toggle(.set(true)))
+                store.send(.toggle(.set(true)))
             }
         }
         group.addTask {
             for _ in 0 ..< 5 {
-                await store.send(.counter(.reset))
+                store.send(.counter(.reset))
             }
         }
     }
@@ -450,7 +450,7 @@ func store_IsReleasedWithLiveEffectAndSubscriber() async throws {
         )
         weakStore = store
         states = await store.stateStream()
-        await store.send(1)
+        store.send(1)
     }
     try await Task.sleep(nanoseconds: 100_000_000) // Duration needs macOS 13
 
@@ -480,7 +480,7 @@ func moduleReducer_ReadsTheEnvironmentPassedToStore() async {
     )
     let states = await store.stateStream()
 
-    await store.send(1)
+    store.send(1)
 
     let final = await waitUntil(
         stream: states,
@@ -527,7 +527,7 @@ func registration_OrderDecidesWhatReducerDepsSee() async {
             env: ()
         )
         let states = await store.stateStream()
-        await store.send(())
+        store.send(())
 
         let final = await waitUntil(
             stream: states,
@@ -553,10 +553,62 @@ func logger_SeesEveryActionWithPostReducerState() async {
         logger: { action, state in sink.yield("\(action) -> \(state)") }
     )
 
-    await store.send(2)
-    await store.send(0) // no state change, still logged
+    store.send(2)
+    store.send(0) // no state change, still logged
 
     var lines = logged.makeAsyncIterator()
     #expect(await lines.next() == "2 -> 2")
     #expect(await lines.next() == "0 -> 2")
+}
+
+@Test
+func send_IsSafeFromManyThreadsAtOnce() async {
+    let store = Store<Int, Int, Void>(
+        state: 0,
+        reducers: [{ state, action, _ in state + action }],
+        middlewares: [],
+        env: ()
+    )
+    let states = await store.stateStream()
+
+    DispatchQueue.concurrentPerform(iterations: 8) { _ in
+        for _ in 0 ..< 1000 {
+            store.send(1)
+        }
+    }
+
+    let final = await waitUntil(
+        stream: states,
+        timeoutMs: 2000
+    ) { state in
+        state == 8000
+    }
+
+    #expect(final == 8000)
+}
+
+@Test
+func send_ReturnsWithoutWaitingForABusyStore() async {
+    let (started, signalStarted) = AsyncStream.makeStream(of: Void.self)
+    let store = Store<Int, Int, Void>(
+        state: 0,
+        reducers: [{ state, action, _ in
+            if action == 1 {
+                signalStarted.yield()
+                usleep(300_000) // keep the store busy
+            }
+            return state + action
+        }],
+        middlewares: [],
+        env: ()
+    )
+    store.send(1)
+    var iterator = started.makeAsyncIterator()
+    await iterator.next()
+
+    let start = DispatchTime.now().uptimeNanoseconds
+    store.send(2)
+    let elapsed = DispatchTime.now().uptimeNanoseconds - start
+
+    #expect(elapsed < 50_000_000)
 }

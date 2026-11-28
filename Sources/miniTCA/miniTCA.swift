@@ -32,7 +32,7 @@ public final actor Store<State: Equatable & Sendable, Action: Sendable, Environm
         }
     }
 
-    public func send(_ action: Action) {
+    public nonisolated func send(_ action: Action) {
         actionsContinuation.yield(action)
     }
 

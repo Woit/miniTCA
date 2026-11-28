@@ -102,8 +102,8 @@ multiple tasks is safe.
 Send actions to the store to trigger state updates:
 
 ```swift
-await store.send(.increment)
-await store.send(.decrement)
+store.send(.increment)
+store.send(.decrement)
 ```
 
 ## Observing State
@@ -165,7 +165,7 @@ Subscribe **before** sending to avoid missing the first update:
 
 ```swift
 let states: AsyncStream<AppState> = await store.stateStream()
-await store.send(.increment)
+store.send(.increment)
 ```
 
 Prefer waiting for a predicate on the state stream instead of fixed sleeps.
