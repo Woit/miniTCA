@@ -59,8 +59,8 @@ let toggleRoute = CasePath<AppAction, ToggleAction>(
         case let .toggle(value):
             value
 
-        case let .counter(.increment(by: delta)):
-            .checkTurnOn(delta: delta)
+        case .counter(.increment):
+            .checkTurnOn
 
         default:
             nil
@@ -193,7 +193,7 @@ public struct ToggleState: Equatable, Sendable {
 
 public enum ToggleAction: Sendable {
     case set(Bool)
-    case checkTurnOn(delta: Int)
+    case checkTurnOn
 }
 
 public struct ToggleDeps: Sendable {
@@ -218,8 +218,9 @@ public struct ToggleModule: Module {
     public var middleware: @Sendable (ToggleState, ToggleAction, ToggleDeps) async -> AsyncStream<ToggleAction> {
         { _, action, deps in
             switch action {
-            case let .checkTurnOn(delta):
-                let shouldTurnOn = (deps.counterValue + delta) % 3 == 0
+            case .checkTurnOn:
+                // deps come from the post-reducer state: the increment is already in
+                let shouldTurnOn = deps.counterValue % 3 == 0
                 return shouldTurnOn ? .just(.set(true)) : .none
 
             case .set:
@@ -279,8 +280,8 @@ public func makeStore() -> Store<AppState, AppAction, AppEnv> {
                 case let .toggle(value):
                     value
 
-                case let .counter(.increment(by: delta)):
-                    .checkTurnOn(delta: delta)
+                case .counter(.increment):
+                    .checkTurnOn
 
                 default:
                     nil

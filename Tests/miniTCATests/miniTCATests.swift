@@ -156,7 +156,9 @@ func middleware_SeesPostReducerStateForRoutedAction() async {
     #expect(warmup?.counter.value == 44)
     #expect(warmup?.toggle.isOn == false)
 
-    await store.send(.counter(.increment(byInc: 2)))
+    // 44 + 1 + 42 = 87: divisible by 3 only if Toggle reads the post-reducer value
+    // without adding delta again (88 would mean delta was counted twice)
+    await store.send(.counter(.increment(byInc: 1)))
 
     let final = await waitUntil(
         stream: states,
@@ -188,7 +190,9 @@ func globalView_RecomputedForEachAction() async {
 
     #expect(afterCounter?.counter.value == 44)
 
-    await store.send(.toggle(.checkTurnOn(delta: 1)))
+    // reset is not routed to Toggle, so only an explicit check can observe the new 0
+    await store.send(.counter(.reset))
+    await store.send(.toggle(.checkTurnOn))
 
     let final = await waitUntil(
         stream: states,
@@ -287,8 +291,8 @@ func registration_OrderDoesNotAffectFinalSemantics() async {
                 case let .toggle(value):
                     value
 
-                case let .counter(.increment(byInc: delta)):
-                    .checkTurnOn(delta: delta)
+                case .counter(.increment):
+                    .checkTurnOn
 
                 default:
                     nil

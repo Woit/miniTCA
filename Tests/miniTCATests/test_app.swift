@@ -62,7 +62,7 @@ struct ToggleModule: Module {
 
     enum Action {
         case set(Bool)
-        case checkTurnOn(delta: Int)
+        case checkTurnOn
     }
 
     struct Deps {
@@ -87,8 +87,9 @@ struct ToggleModule: Module {
     var middleware: @Sendable (State, Action, Deps) async -> AsyncStream<Action> {
         { _, action, deps in
             switch action {
-            case let .checkTurnOn(delta: delta):
-                let maybeTurnOn = (deps.counterValue + delta) % 3 == 0
+            case .checkTurnOn:
+                // deps are built from the post-reducer state: the increment is already in
+                let maybeTurnOn = deps.counterValue % 3 == 0
                 if maybeTurnOn {
                     return .just(.set(true))
                 } else {
@@ -206,8 +207,8 @@ func makeStore() -> miniTCA.Store<AppState, AppAction, AppEnv> {
             case let .toggle(value):
                 value
 
-            case let .counter(.increment(byInc: delta)):
-                .checkTurnOn(delta: delta)
+            case .counter(.increment):
+                .checkTurnOn
 
             default:
                 nil
