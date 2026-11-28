@@ -20,17 +20,13 @@ public protocol Module: Sendable {
     associatedtype ModuleAction: Sendable
     associatedtype ModuleDeps: Sendable
 
-    var reduce: @Sendable (
-        ModuleState,
-        ModuleAction,
-        ModuleDeps
-    ) -> ModuleState { get }
+    func reduce(_ state: ModuleState, action: ModuleAction, deps: ModuleDeps) -> ModuleState
 
-    var middleware: @Sendable (
-        ModuleState,
-        ModuleAction,
-        ModuleDeps
-    ) async -> AsyncStream<ModuleAction> { get }
+    func middleware(
+        _ state: ModuleState,
+        action: ModuleAction,
+        deps: ModuleDeps
+    ) async -> AsyncStream<ModuleAction>
 }
 ```
 
@@ -97,13 +93,13 @@ guard let localAction = route.extract(globalAction) else {
 
 let localState = globalState[keyPath: stateKeyPath]
 let deps = makeDeps(globalEnv, globalState)
-let nextLocalState = module.reduce(localState, localAction, deps)
+let nextLocalState = module.reduce(localState, action: localAction, deps: deps)
 ```
 
 For middleware output:
 
 ```swift
-let stream = await module.middleware(localState, localAction, deps)
+let stream = await module.middleware(localState, action: localAction, deps: deps)
 return stream.map(route.embed)
 ```
 
@@ -172,24 +168,20 @@ public struct CounterDeps: Sendable {
 }
 
 public struct CounterModule: Module {
-    public var reduce: @Sendable (CounterState, CounterAction, CounterDeps) -> CounterState {
-        { state, action, deps in
-            var next = state
-            switch action {
-            case let .increment(by: delta):
-                next.value += delta + deps.base
+    public func reduce(_ state: CounterState, action: CounterAction, deps: CounterDeps) -> CounterState {
+        var next = state
+        switch action {
+        case let .increment(by: delta):
+            next.value += delta + deps.base
 
-            case .reset:
-                next.value = 0
-            }
-            return next
+        case .reset:
+            next.value = 0
         }
+        return next
     }
 
-    public var middleware: @Sendable (CounterState, CounterAction, CounterDeps) async -> AsyncStream<CounterAction> {
-        { _, _, _ in
-            .none
-        }
+    public func middleware(_ state: CounterState, action: CounterAction, deps: CounterDeps) async -> AsyncStream<CounterAction> {
+        .none
     }
 }
 
@@ -207,31 +199,27 @@ public struct ToggleDeps: Sendable {
 }
 
 public struct ToggleModule: Module {
-    public var reduce: @Sendable (ToggleState, ToggleAction, ToggleDeps) -> ToggleState {
-        { state, action, _ in
-            var next = state
-            switch action {
-            case let .set(flag):
-                next.isOn = flag
+    public func reduce(_ state: ToggleState, action: ToggleAction, deps: ToggleDeps) -> ToggleState {
+        var next = state
+        switch action {
+        case let .set(flag):
+            next.isOn = flag
 
-            case .checkTurnOn:
-                break
-            }
-            return next
+        case .checkTurnOn:
+            break
         }
+        return next
     }
 
-    public var middleware: @Sendable (ToggleState, ToggleAction, ToggleDeps) async -> AsyncStream<ToggleAction> {
-        { _, action, deps in
-            switch action {
-            case .checkTurnOn:
-                // deps come from the post-reducer state: the increment is already in
-                let shouldTurnOn = deps.counterValue % 3 == 0
-                return shouldTurnOn ? .just(.set(true)) : .none
+    public func middleware(_ state: ToggleState, action: ToggleAction, deps: ToggleDeps) async -> AsyncStream<ToggleAction> {
+        switch action {
+        case .checkTurnOn:
+            // deps come from the post-reducer state: the increment is already in
+            let shouldTurnOn = deps.counterValue % 3 == 0
+            return shouldTurnOn ? .just(.set(true)) : .none
 
-            case .set:
-                return .none
-            }
+        case .set:
+            return .none
         }
     }
 }

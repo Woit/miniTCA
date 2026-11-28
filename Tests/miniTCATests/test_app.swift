@@ -22,34 +22,28 @@ struct CounterModule: Module {
         var someOuterPersistentValue: Int
     }
 
-    var reduce: @Sendable (State, Action, Deps) -> State {
-        { state, action, deps in
-            var newState = state
-            switch action {
-            case let .increment(byInc: delta):
-                newState.value += delta + deps.someOuterPersistentValue
+    func reduce(_ state: State, action: Action, deps: Deps) -> State {
+        var newState = state
+        switch action {
+        case let .increment(byInc: delta):
+            newState.value += delta + deps.someOuterPersistentValue
 
-            case .reset:
-                newState.value = 0
+        case .reset:
+            newState.value = 0
 
-            case .persisted:
-                break
-            }
-            return newState
+        case .persisted:
+            break
         }
+        return newState
     }
 
-    var middleware: @Sendable (State, Action, Deps) async -> AsyncStream<Action> {
-        { _, action, _ in
-            switch action {
-            case .increment, .reset:
-                // let value = state.value
-                // print("Persisting value: \(value)")
-                return .just(.persisted)
+    func middleware(_ state: State, action: Action, deps: Deps) async -> AsyncStream<Action> {
+        switch action {
+        case .increment, .reset:
+            return .just(.persisted)
 
-            case .persisted:
-                return .none
-            }
+        case .persisted:
+            return .none
         }
     }
 }
@@ -70,35 +64,31 @@ struct ToggleModule: Module {
         var counterValue: Int
     }
 
-    var reduce: @Sendable (State, Action, Deps) -> State {
-        { state, action, _ in
-            var newState = state
-            switch action {
-            case let .set(flag):
-                newState.isOn = flag
+    func reduce(_ state: State, action: Action, deps: Deps) -> State {
+        var newState = state
+        switch action {
+        case let .set(flag):
+            newState.isOn = flag
 
-            case .checkTurnOn:
-                break
-            }
-            return newState
+        case .checkTurnOn:
+            break
         }
+        return newState
     }
 
-    var middleware: @Sendable (State, Action, Deps) async -> AsyncStream<Action> {
-        { _, action, deps in
-            switch action {
-            case .checkTurnOn:
-                // deps are built from the post-reducer state: the increment is already in
-                let maybeTurnOn = deps.counterValue % 3 == 0
-                if maybeTurnOn {
-                    return .just(.set(true))
-                } else {
-                    return .none
-                }
-
-            case .set:
+    func middleware(_ state: State, action: Action, deps: Deps) async -> AsyncStream<Action> {
+        switch action {
+        case .checkTurnOn:
+            // deps are built from the post-reducer state: the increment is already in
+            let maybeTurnOn = deps.counterValue % 3 == 0
+            if maybeTurnOn {
+                return .just(.set(true))
+            } else {
                 return .none
             }
+
+        case .set:
+            return .none
         }
     }
 }
@@ -118,30 +108,26 @@ struct WorkerModule: Module {
         var process: @Sendable (String) async -> String
     }
 
-    var reduce: @Sendable (State, Action, Deps) -> State {
-        { state, action, _ in
-            var newState = state
-            switch action {
-            case let .processed(text):
-                newState.processed.append(text)
+    func reduce(_ state: State, action: Action, deps: Deps) -> State {
+        var newState = state
+        switch action {
+        case let .processed(text):
+            newState.processed.append(text)
 
-            case .process:
-                break
-            }
-            return newState
+        case .process:
+            break
         }
+        return newState
     }
 
-    var middleware: @Sendable (State, Action, Deps) async -> AsyncStream<Action> {
-        { _, action, env in
-            switch action {
-            case let .process(text):
-                let output = await env.process(text)
-                return .just(.processed(output))
+    func middleware(_ state: State, action: Action, deps: Deps) async -> AsyncStream<Action> {
+        switch action {
+        case let .process(text):
+            let output = await deps.process(text)
+            return .just(.processed(output))
 
-            case .processed:
-                return .none
-            }
+        case .processed:
+            return .none
         }
     }
 }

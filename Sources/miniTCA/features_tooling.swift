@@ -4,8 +4,8 @@ public protocol Module: Sendable {
     associatedtype ModuleAction: Sendable
     associatedtype ModuleDeps: Sendable
 
-    var reduce: @Sendable (ModuleState, ModuleAction, ModuleDeps) -> ModuleState { get }
-    var middleware: @Sendable (ModuleState, ModuleAction, ModuleDeps) async -> AsyncStream<ModuleAction> { get }
+    func reduce(_ state: ModuleState, action: ModuleAction, deps: ModuleDeps) -> ModuleState
+    func middleware(_ state: ModuleState, action: ModuleAction, deps: ModuleDeps) async -> AsyncStream<ModuleAction>
 }
 
 public struct CasePath<Root, Value>: Sendable {
@@ -67,7 +67,7 @@ struct AnyModule<GlobalState, GlobalAction: Sendable, GlobalEnv: Sendable> {
             guard let localAction = action.extract(globalAction) else { return globalState }
             let localState = globalState[keyPath: state]
             let deps = makeDeps(globalEnv, globalState)
-            let nextLocal = module.reduce(localState, localAction, deps)
+            let nextLocal = module.reduce(localState, action: localAction, deps: deps)
             var newGlobal = globalState
             newGlobal[keyPath: state] = nextLocal
             return newGlobal
@@ -77,7 +77,7 @@ struct AnyModule<GlobalState, GlobalAction: Sendable, GlobalEnv: Sendable> {
             guard let localAction = action.extract(globalAction) else { return .none }
             let moduleDeps = makeDeps(globalEnv, globalState)
             let localState = globalState[keyPath: state]
-            let stream = await module.middleware(localState, localAction, moduleDeps)
+            let stream = await module.middleware(localState, action: localAction, deps: moduleDeps)
             return stream.map(action.embed)
         }
     }

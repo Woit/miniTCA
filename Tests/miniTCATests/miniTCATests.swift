@@ -462,8 +462,8 @@ func store_IsReleasedWithLiveEffectAndSubscriber() async throws {
 func moduleReducer_ReadsTheEnvironmentPassedToStore() async {
     // deps are the env itself, so the reducer writes whatever env it was given
     struct EnvEcho: Module {
-        var reduce: @Sendable (Int, Int, Int) -> Int { { _, _, env in env } }
-        var middleware: @Sendable (Int, Int, Int) async -> AsyncStream<Int> { { _, _, _ in .none } }
+        func reduce(_ state: Int, action: Int, deps env: Int) -> Int { env }
+        func middleware(_ state: Int, action: Int, deps: Int) async -> AsyncStream<Int> { .none }
     }
     let registry = ModuleRegistry<Int, Int, Int>()
     registry.register(
@@ -496,12 +496,12 @@ func moduleReducer_ReadsTheEnvironmentPassedToStore() async {
 func registration_OrderDecidesWhatReducerDepsSee() async {
     struct Pair: Equatable { var source = 0, copy = 0 }
     struct Writer: Module {
-        var reduce: @Sendable (Int, Void, Void) -> Int { { _, _, _ in 1 } }
-        var middleware: @Sendable (Int, Void, Void) async -> AsyncStream<Void> { { _, _, _ in .none } }
+        func reduce(_ state: Int, action: Void, deps: Void) -> Int { 1 }
+        func middleware(_ state: Int, action: Void, deps: Void) async -> AsyncStream<Void> { .none }
     }
     struct Copier: Module {
-        var reduce: @Sendable (Int, Void, Int) -> Int { { _, _, deps in deps } }
-        var middleware: @Sendable (Int, Void, Int) async -> AsyncStream<Void> { { _, _, _ in .none } }
+        func reduce(_ state: Int, action: Void, deps: Int) -> Int { deps }
+        func middleware(_ state: Int, action: Void, deps: Int) async -> AsyncStream<Void> { .none }
     }
     func copied(writerFirst: Bool) async -> Int? {
         let registry = ModuleRegistry<Pair, Void, Void>()
