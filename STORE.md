@@ -123,8 +123,8 @@ Task {
 
 ## Logging
 
-(optional) Enable logging by providing a `StateLogger` and `ActionLogger` during
-initialization:
+(optional) Pass a `Logger`. It is called once for every processed action, with
+the post-reducer state, even when the state did not change:
 
 ```swift
 let store = Store(
@@ -132,10 +132,7 @@ let store = Store(
     reducers: [...],
     middlewares: [...],
     env: AppEnvironment(),
-    logger: (
-        { state in print("State: \(state)") },
-        { action in print("Action: \(action)") }
-    )
+    logger: { action, state in print("\(action) -> \(state)") }
 )
 ```
 

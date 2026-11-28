@@ -541,3 +541,22 @@ func registration_OrderDecidesWhatReducerDepsSee() async {
     #expect(await copied(writerFirst: true) == 1)
     #expect(await copied(writerFirst: false) == 0)
 }
+
+@Test
+func logger_SeesEveryActionWithPostReducerState() async {
+    let (logged, sink) = AsyncStream.makeStream(of: String.self)
+    let store = Store<Int, Int, Void>(
+        state: 0,
+        reducers: [{ state, action, _ in state + action }],
+        middlewares: [],
+        env: (),
+        logger: { action, state in sink.yield("\(action) -> \(state)") }
+    )
+
+    await store.send(2)
+    await store.send(0) // no state change, still logged
+
+    var lines = logged.makeAsyncIterator()
+    #expect(await lines.next() == "2 -> 2")
+    #expect(await lines.next() == "0 -> 2")
+}

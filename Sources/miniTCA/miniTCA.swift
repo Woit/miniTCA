@@ -4,20 +4,19 @@ public final actor Store<State: Equatable & Sendable, Action: Sendable, Environm
     public typealias Effect = AsyncStream<Action>
     public typealias Middleware = @Sendable (State, Action, Environment) async -> Effect
 
-    public typealias StateLogger = @Sendable (State) -> Void
-    public typealias ActionLogger = @Sendable (Action) -> Void
+    public typealias Logger = @Sendable (Action, State) -> Void
 
     private var _state: State
     private let reducers: [Reducer]
     private let middlewares: [Middleware]
     private let env: Environment
-    private let logger: (StateLogger, ActionLogger)?
+    private let logger: Logger?
 
     private let (_actions, actionsContinuation) = AsyncStream.makeStream(of: Action.self, bufferingPolicy: .unbounded)
     private var subscriberContinuations: [Int: AsyncStream<State>.Continuation] = [:]
     private var nextSubscriberID = 0
 
-    public init(state: State, reducers: [Reducer], middlewares: [Middleware], env: Environment, logger: (StateLogger, ActionLogger)? = nil) {
+    public init(state: State, reducers: [Reducer], middlewares: [Middleware], env: Environment, logger: Logger? = nil) {
         _state = state
         self.reducers = reducers
         self.middlewares = middlewares
@@ -70,11 +69,7 @@ public final actor Store<State: Equatable & Sendable, Action: Sendable, Environm
             reducer(state, action, self.env)
         }
 
-        // log state and action if logger is provided
-        if let logger = logger {
-            logger.1(action)
-            logger.0(newState)
-        }
+        logger?(action, newState)
 
         // update state to all consumers
         // only if changed
