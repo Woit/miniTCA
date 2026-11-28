@@ -4,5 +4,3 @@
 DerivedData/
 xcuserdata/
 Package.resolved
-/.nvim
-/buildServer.json
