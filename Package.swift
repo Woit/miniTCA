@@ -9,7 +9,7 @@ let package = Package(
         .iOS(.v15),
         .macOS(.v12),
         .tvOS(.v15),
-        .watchOS(.v8)
+        .watchOS(.v8),
     ],
     products: [
         .library(
@@ -24,6 +24,6 @@ let package = Package(
         .testTarget(
             name: "miniTCATests",
             dependencies: ["miniTCA"]
-        )
+        ),
     ]
 )

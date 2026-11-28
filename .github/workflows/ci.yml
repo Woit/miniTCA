@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push: { branches: [main] }
+  pull_request:
+
+jobs:
+  linux:
+    strategy:
+      matrix: { swift: ["6.0", "6.4"] }
+    runs-on: ubuntu-latest
+    container: swift:${{ matrix.swift }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test -Xswiftc -warnings-as-errors
+
+  # latest Swift only: older compilers don't know these features
+  strict:
+    runs-on: ubuntu-latest
+    container: swift:6.4
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift format lint --strict -r Sources Tests Package.swift
+      - run: >
+          swift test -Xswiftc -warnings-as-errors
+          -Xswiftc -enable-upcoming-feature -Xswiftc ExistentialAny
+          -Xswiftc -enable-upcoming-feature -Xswiftc NonisolatedNonsendingByDefault
+          -Xswiftc -enable-upcoming-feature -Xswiftc InferIsolatedConformances
+          -Xswiftc -enable-upcoming-feature -Xswiftc MemberImportVisibility
+
+  apple:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test -Xswiftc -warnings-as-errors
+      - run: swift test --sanitize=thread
+      - run: xcodebuild build -scheme miniTCA -destination 'generic/platform=iOS'
+      - run: xcodebuild build -scheme miniTCA -destination 'generic/platform=watchOS'
