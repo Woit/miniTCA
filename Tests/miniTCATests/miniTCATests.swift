@@ -452,7 +452,7 @@ func store_IsReleasedWithLiveEffectAndSubscriber() async throws {
         states = await store.stateStream()
         await store.send(1)
     }
-    try await Task.sleep(for: .milliseconds(100))
+    try await Task.sleep(nanoseconds: 100_000_000) // Duration needs macOS 13
 
     #expect(weakStore == nil)
     _ = states
