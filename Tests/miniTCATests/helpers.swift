@@ -1,23 +1,5 @@
 import Foundation
 
-func collectNext<T>(_ stream: AsyncStream<T>, count: Int, timeout: Duration = .seconds(1)) async -> [T] {
-    var result: [T] = []
-    let deadline = ContinuousClock.now.advanced(by: timeout)
-    var iterator = stream.makeAsyncIterator()
-    while result.count < count, ContinuousClock.now < deadline {
-        let value = try? await withTaskCancellationHandler(
-            operation: {
-                try await Task.sleep(for: .milliseconds(1))
-                return await iterator.next()
-            },
-            onCancel: {}
-        )
-        if let value { result.append(value)
-        }
-    }
-    return result
-}
-
 enum WaitResult<S: Sendable> {
     case matched(S)
     case timedOut

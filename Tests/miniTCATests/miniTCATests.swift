@@ -123,19 +123,20 @@ func counterIncrement_DoesNotRouteToToggleWhenCheckFails() async {
     let states = await store.stateStream()
 
     await store.send(.counter(.increment(byInc: 1)))
+    // barrier: by the time it is processed, Toggle's checkTurnOn effect has had its turn
+    // ponytail: best-effort, the store has no "effects settled" signal
+    await store.send(.worker(.process("barrier")))
 
     let final = await waitUntil(
         stream: states,
         timeoutMs: 800
     ) { state in
-        state.counter.value == 43
-            && state.toggle.isOn == false
-            && state.worker.processed.isEmpty
+        state.worker.processed.contains("barrier")
     }
 
     #expect(final?.counter.value == 43)
     #expect(final?.toggle.isOn == false)
-    #expect(final?.worker.processed.isEmpty == true)
+    #expect(final?.worker.processed == ["barrier"])
 }
 
 @Test
@@ -227,27 +228,17 @@ func worker_LocalActionDoesNotTriggerForeignRoutes() async {
 @Test
 func noopAction_ProducesNoStateChange() async {
     let store = makeStore()
-    let states = await store.stateStream()
+    var states = await store.stateStream().makeAsyncIterator()
+    let initial = await states.next()
 
-    _ = await waitUntil(
-        stream: states,
-        timeoutMs: 50
-    ) { _ in
-        false
-    }
-
+    // no-op first, then a real change: if the no-op emitted,
+    // the next snapshot would equal the initial one
     await store.send(.toggle(.set(false)))
+    await store.send(.counter(.increment(byInc: 1)))
 
-    let changed = await waitUntil(
-        stream: states,
-        timeoutMs: 200
-    ) { state in
-        state.counter.value != 0
-            || state.toggle.isOn == true
-            || !state.worker.processed.isEmpty
-    }
-
-    #expect(changed == nil)
+    let next = await states.next()
+    #expect(next != initial)
+    #expect(next?.counter.value == 43)
 }
 
 @Test
@@ -440,4 +431,25 @@ func concurrency_BurstAcrossTasks_FinalStateSettles() async {
     #expect(final?.worker.processed.filter { $0 == "reset" }.count == 5)
     #expect(final?.counter.value == 0)
     #expect(final?.toggle.isOn == true)
+}
+
+@Test
+func store_IsReleasedWithLiveEffectAndSubscriber() async throws {
+    weak var weakStore: Store<Int, Int, Void>?
+    var states: AsyncStream<Int>?
+    do {
+        let store = Store<Int, Int, Void>(
+            state: 0,
+            reducers: [{ state, action in state + action }],
+            middlewares: [{ _, _, _ in AsyncStream { _ in } }], // effect that never finishes
+            env: ()
+        )
+        weakStore = store
+        states = await store.stateStream()
+        await store.send(1)
+    }
+    try await Task.sleep(for: .milliseconds(100))
+
+    #expect(weakStore == nil)
+    _ = states
 }

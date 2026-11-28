@@ -1,5 +1,3 @@
-import Foundation
-
 // MARK: - Public API
 public protocol Module: Sendable {
     associatedtype ModuleState: Sendable & Equatable
@@ -26,7 +24,7 @@ public final class ModuleRegistry<GlobalState, GlobalAction: Sendable, GlobalEnv
 
     public func register<F: Module>(
         _ module: F,
-        state: WritableKeyPath<GlobalState, F.ModuleState>,
+        state: any WritableKeyPath<GlobalState, F.ModuleState> & Sendable,
         action: CasePath<GlobalAction, F.ModuleAction>,
         makeDeps: @Sendable @escaping (GlobalEnv, GlobalState) -> F.ModuleDeps
     ) {
@@ -53,20 +51,13 @@ public final class ModuleRegistry<GlobalState, GlobalAction: Sendable, GlobalEnv
 }
 
 // MARK: - Internal
-struct UncheckedWritableKeyPath<Root, Value>: @unchecked Sendable {
-    let raw: WritableKeyPath<Root, Value>
-    init(_ raw: WritableKeyPath<Root, Value>) {
-        self.raw = raw
-    }
-}
-
 struct AnyModule<GlobalState, GlobalAction: Sendable, GlobalEnv: Sendable> {
     let reduce: @Sendable (GlobalState, GlobalAction, GlobalEnv) -> GlobalState
     let middleware: @Sendable (GlobalState, GlobalAction, GlobalEnv) async -> AsyncStream<GlobalAction>
 
     init<SomeModule, LocalState, LocalAction, LocalDeps>(
         _ module: SomeModule,
-        state: WritableKeyPath<GlobalState, LocalState>,
+        state: any WritableKeyPath<GlobalState, LocalState> & Sendable,
         action: CasePath<GlobalAction, LocalAction>,
         makeDeps: @Sendable @escaping (GlobalEnv, GlobalState) -> LocalDeps
     ) where
@@ -76,22 +67,20 @@ struct AnyModule<GlobalState, GlobalAction: Sendable, GlobalEnv: Sendable> {
         SomeModule.ModuleDeps == LocalDeps
     // swiftlint:disable:next opening_brace
     {
-        let box = UncheckedWritableKeyPath(state)
-
         reduce = { globalState, globalAction, globalEnv in
             guard let localAction = action.extract(globalAction) else { return globalState }
-            let localState = globalState[keyPath: box.raw]
+            let localState = globalState[keyPath: state]
             let deps = makeDeps(globalEnv, globalState)
             let nextLocal = module.reduce(localState, localAction, deps)
             var newGlobal = globalState
-            newGlobal[keyPath: box.raw] = nextLocal
+            newGlobal[keyPath: state] = nextLocal
             return newGlobal
         }
 
         middleware = { globalState, globalAction, globalEnv in
             guard let localAction = action.extract(globalAction) else { return .none }
             let moduleDeps = makeDeps(globalEnv, globalState)
-            let localState = globalState[keyPath: box.raw]
+            let localState = globalState[keyPath: state]
             let stream = await module.middleware(localState, localAction, moduleDeps)
             return stream.map(action.embed)
         }

@@ -24,7 +24,7 @@ To use `miniTCA` in your project, add it as a dependency in your
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Woit/miniTCA.git", branch: "master")
+    .package(url: "https://github.com/Woit/miniTCA.git", branch: "main")
 ]
 ```
 
