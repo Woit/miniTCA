@@ -1,27 +1,69 @@
 // MARK: - Public API
+
+/// A feature with its own state, actions and dependencies, unaware of the app it lives in.
+///
+/// A module never sees the global types. ``ModuleRegistry`` adapts it: it carves the module's
+/// state out of the global state, routes global actions to it and builds its dependencies.
 public protocol Module: Sendable {
+    /// The slice of global state this module owns.
     associatedtype ModuleState: Sendable & Equatable
+    /// The actions this module understands.
     associatedtype ModuleAction: Sendable
+    /// What the module needs from the outside world, built per action by `makeDeps`.
     associatedtype ModuleDeps: Sendable
 
+    /// Returns the next state for `action`. Synchronous and pure: read values from `deps`,
+    /// but leave effects to ``middleware(_:action:deps:)``.
     func reduce(_ state: ModuleState, action: ModuleAction, deps: ModuleDeps) -> ModuleState
+
+    /// Runs the effects of `action` and returns the module's follow-up actions.
+    ///
+    /// `state` is the module's slice after all reducers have handled `action`.
+    /// Return `.none` when there is nothing to send.
     func middleware(_ state: ModuleState, action: ModuleAction, deps: ModuleDeps) async -> AsyncStream<ModuleAction>
 }
 
+/// A two-way route between an enum and one of its cases.
+///
+/// `extract` decides which global actions a module handles; it may also translate a foreign
+/// action into a local one. `embed` wraps the module's follow-up actions back into the global type.
 public struct CasePath<Root, Value>: Sendable {
+    /// Returns the local value for `Root`, or `nil` when the module should ignore it.
     public let extract: @Sendable (Root) -> Value?
+    /// Wraps a local value back into `Root`.
     public let embed: @Sendable (Value) -> Root
 
+    /// Creates a route from its two directions.
     public init(extract: @Sendable @escaping (Root) -> Value?, embed: @Sendable @escaping (Value) -> Root) {
         self.extract = extract
         self.embed = embed
     }
 }
 
+/// Collects modules and turns them into the reducers and middlewares a ``Store`` runs.
+///
+/// Build it once at startup, then pass ``makeReducers()`` and ``makeMiddlewares()`` to the
+/// store. The registry is not `Sendable`: it is a builder, not something to share.
 public final class ModuleRegistry<GlobalState, GlobalAction: Sendable, GlobalEnv: Sendable> {
     private var list: [AnyModule<GlobalState, GlobalAction, GlobalEnv>] = []
+
+    /// Creates an empty registry.
     public init() {}
 
+    /// Adds `module`, mounted at `state` and reached through `action`.
+    ///
+    /// Registration order is reducer order: a reducer works on the state the previous one
+    /// returned, so `makeDeps` of a later module sees what earlier modules wrote for the
+    /// current action. In the middleware path every `makeDeps` sees the same final state.
+    ///
+    /// For every global action that `action.extract` accepts, `makeDeps` runs twice:
+    /// once before `reduce`, once before `middleware`. Keep it cheap and free of side effects.
+    ///
+    /// - Parameters:
+    ///   - module: The feature to add.
+    ///   - state: Where the module's state lives in the global state.
+    ///   - action: Which global actions reach the module, and how its actions go back.
+    ///   - makeDeps: Builds the module's dependencies from the store's environment and state.
     public func register<F: Module>(
         _ module: F,
         state: any WritableKeyPath<GlobalState, F.ModuleState> & Sendable,
@@ -37,10 +79,12 @@ public final class ModuleRegistry<GlobalState, GlobalAction: Sendable, GlobalEnv
         list.append(anyModule)
     }
 
+    /// One reducer per registered module, in registration order, for ``Store/init(state:reducers:middlewares:env:logger:)``.
     public func makeReducers() -> [@Sendable (GlobalState, GlobalAction, GlobalEnv) -> GlobalState] {
         list.map { $0.reduce }
     }
 
+    /// One middleware per registered module, for ``Store/init(state:reducers:middlewares:env:logger:)``.
     public func makeMiddlewares() -> [@Sendable (GlobalState, GlobalAction, GlobalEnv) async -> AsyncStream<GlobalAction>] {
         list.map { $0.middleware }
     }
