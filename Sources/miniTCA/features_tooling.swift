@@ -101,7 +101,8 @@ struct AnyModule<GlobalState, GlobalAction: Sendable, GlobalEnv: Sendable> {
         state: any WritableKeyPath<GlobalState, LocalState> & Sendable,
         action: ActionRoute<GlobalAction, LocalAction>,
         makeDeps: @Sendable @escaping (GlobalEnv, GlobalState) -> LocalDeps
-    ) where
+    )
+    where
         SomeModule: Module,
         SomeModule.ModuleState == LocalState,
         SomeModule.ModuleAction == LocalAction,

@@ -398,17 +398,17 @@ func concurrency_BurstAcrossTasks_FinalStateSettles() async {
 
     await withTaskGroup(of: Void.self) { group in
         group.addTask {
-            for index in 0 ..< 10 {
+            for index in 0..<10 {
                 store.send(.worker(.process("w\(index)")))
             }
         }
         group.addTask {
-            for _ in 0 ..< 5 {
+            for _ in 0..<5 {
                 store.send(.toggle(.set(true)))
             }
         }
         group.addTask {
-            for _ in 0 ..< 5 {
+            for _ in 0..<5 {
                 store.send(.counter(.reset))
             }
         }
@@ -445,14 +445,14 @@ func store_IsReleasedWithLiveEffectAndSubscriber() async throws {
         let store = Store<Int, Int, Void>(
             state: 0,
             reducers: [{ state, action, _ in state + action }],
-            middlewares: [{ _, _, _ in AsyncStream { _ in } }], // effect that never finishes
+            middlewares: [{ _, _, _ in AsyncStream { _ in } }],  // effect that never finishes
             env: ()
         )
         weakStore = store
         states = await store.stateStream()
         store.send(1)
     }
-    try await Task.sleep(nanoseconds: 100_000_000) // Duration needs macOS 13
+    try await Task.sleep(nanoseconds: 100_000_000)  // Duration needs macOS 13
 
     #expect(weakStore == nil)
 
@@ -570,7 +570,7 @@ func logger_SeesEveryActionWithPostReducerState() async {
     )
 
     store.send(2)
-    store.send(0) // no state change, still logged
+    store.send(0)  // no state change, still logged
 
     var lines = logged.makeAsyncIterator()
     #expect(await lines.next() == "2 -> 2")
@@ -588,7 +588,7 @@ func send_IsSafeFromManyThreadsAtOnce() async {
     let states = await store.stateStream()
 
     DispatchQueue.concurrentPerform(iterations: 8) { _ in
-        for _ in 0 ..< 1000 {
+        for _ in 0..<1000 {
             store.send(1)
         }
     }
@@ -601,4 +601,38 @@ func send_IsSafeFromManyThreadsAtOnce() async {
     }
 
     #expect(final == 8000)
+}
+
+@Test
+func blockingMiddleware_DoesNotDelayTheNextAction() async {
+    let (started, signal) = AsyncStream.makeStream(of: Void.self)
+    let store = Store<Int, Int, Void>(
+        state: 0,
+        reducers: [{ state, action, _ in state + action }],
+        middlewares: [
+            { _, action, _ in
+                if action == 1 {
+                    signal.yield()
+                    usleep(1_000_000)  // blocks its thread, not just its task
+                }
+                return .none
+            }
+        ],
+        env: ()
+    )
+    let states = await store.stateStream()
+
+    store.send(1)
+    for await _ in started { break }
+    store.send(2)
+
+    // on the store's actor the middleware would hold it for the whole second
+    let final = await waitUntil(
+        stream: states,
+        timeoutMs: 500
+    ) { state in
+        state == 3
+    }
+
+    #expect(final == 3)
 }
