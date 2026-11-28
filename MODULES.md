@@ -1,18 +1,165 @@
-# Module Tooling
+# Modules
 
-This document covers the optional tooling for wiring local modules into the global
-`Store`.
+An optional layer on top of [`Store`](STORE.md) for apps with many features.
+Each feature is a `Module` with its own state, actions and dependencies; it
+never sees the global types. `ModuleRegistry` mounts modules into one global
+store.
 
-- `Module` — local contract for state, action, dependencies, reducer and
-  middleware.
-- `CasePath` — extracts a local action from a global action and embeds local
-  follow-up actions back into the global action enum.
-- `AnyModule` — type-erased adapter that connects a local module to the global
-  store.
-- `ModuleRegistry` — collects modules and produces Store-ready reducers and
-  middlewares.
+Contents: [Explanation](#explanation) · [How-to](#how-to) · [Reference](#reference)
 
-## Module
+## Explanation
+
+### How a module plugs in
+
+A module is registered with three adapters:
+
+- a **key path** to its slice of the global state;
+- a **`CasePath`** that picks the global actions it handles (`extract`) and
+  wraps its follow-up actions back (`embed`);
+- **`makeDeps`**, which builds its dependencies from the store's environment
+  and the global state.
+
+```mermaid
+flowchart LR
+    accTitle: How a module plugs into the global store
+    accDescr: For each global action, the module's extract decides whether it cares. If so, in the reducer path deps are built, the local reducer runs and the result is written back. In the middleware path, which runs after all reducers, deps are built again, the local middleware runs and its actions are mapped through embed into the store's queue.
+
+    GA(["global action"]) --> EX{"extract"}
+    EX -- "nil" --> SKIP["module skipped:<br/>state unchanged, no effects"]
+
+    subgraph R["reducer path: sync, in registration order"]
+        direction TB
+        D1["makeDeps(env, global state so far)"] --> LR["module.reduce(local, action, deps)"]
+        LR --> WB["write back through key path"]
+    end
+
+    subgraph M["middleware path: own task, after all reducers"]
+        direction TB
+        D2["makeDeps(env, final global state)"] --> LM["module.middleware(local, action, deps)"]
+        LM --> EM["map(embed)"]
+    end
+
+    EX -- "local action" --> D1
+    EX -- "local action (extract runs again)" --> D2
+    EM --> Q[["store's action queue"]]
+```
+
+### One global action, several modules
+
+`extract` may accept another module's action and translate it into a local
+one. That is how modules react to each other: the reaction is declared in the
+route of the module that reacts, and the action is **not re-sent**. Every module
+that extracts it handles it in the same pass.
+
+Example from the [test app](Tests/miniTCATests/test_app.swift), where Counter
+adds `byInc + 42` and Toggle turns on when the counter becomes a multiple of 3
+(Counter's own `.persisted` follow-up and Worker omitted):
+
+```mermaid
+sequenceDiagram
+    accTitle: A counter action also routed to the toggle module
+    accDescr: counter increment is extracted by Counter as its own action and by Toggle as checkTurnOn; both reducers run in one pass and the state is published once; Toggle's middleware sees the post-reducer counter value and sends set true, which Counter extracts as reset.
+    autonumber
+    participant Q as Action queue
+    participant C as Counter
+    participant T as Toggle
+
+    Q->>C: .counter(.increment(byInc: 3))
+    Note over C: extract → .increment(byInc: 3)<br/>reduce: value 0 → 45
+    Q->>T: same action, same pass
+    Note over T: extract → .checkTurnOn<br/>reduce: no change
+    Note over Q,T: state published once for the whole pass
+    Q-)T: middleware(.checkTurnOn), deps.counterValue = 45
+    T-)Q: 45 % 3 == 0 → .toggle(.set(true))
+    Q->>C: extract → .reset: value = 0
+    Q->>T: extract → .set(true): isOn = true
+```
+
+Only follow-ups such as `.toggle(.set(true))` go back through the queue; the
+routed action itself is never sent again.
+
+### What runs when
+
+For every global action, for every registered module:
+
+- **`extract` runs twice:** once in the reducer path, once in the middleware
+  path. Keep it a pure `switch`.
+- **`makeDeps` runs twice when `extract` accepts the action**, and sees two
+  different states:
+  - in the reducer path, the global state as the previous reducers left it.
+    Reducers run in registration order, so a later module sees what earlier
+    modules wrote for this action;
+  - in the middleware path, the final state after all reducers. Every module
+    sees the same one.
+- **Registration order is part of the semantics.** Register a module after the
+  modules whose output its reducer-side deps read. Like `CombineReducers` in
+  TCA.
+
+Both reducers and middlewares get the environment the `Store` was created with.
+
+## How-to
+
+### Register a module
+
+```swift
+import miniTCA
+
+struct CounterModule: Module {
+    struct State: Equatable { var value = 0 }
+    enum Action { case increment, reset }
+    struct Deps { var step: Int }
+
+    func reduce(_ state: State, action: Action, deps: Deps) -> State {
+        var next = state
+        switch action {
+        case .increment: next.value += deps.step
+        case .reset: next.value = 0
+        }
+        return next
+    }
+
+    func middleware(_ state: State, action: Action, deps: Deps) async -> AsyncStream<Action> {
+        .none
+    }
+}
+
+struct AppState: Equatable { var counter = CounterModule.State() }
+enum AppAction { case counter(CounterModule.Action) }
+struct AppEnv { var step = 1 }
+
+func makeStore() -> Store<AppState, AppAction, AppEnv> {
+    let registry = ModuleRegistry<AppState, AppAction, AppEnv>()
+    registry.register(
+        CounterModule(),
+        state: \.counter,
+        action: CasePath(
+            extract: { if case let .counter(action) = $0 { action } else { nil } },
+            embed: { .counter($0) }
+        ),
+        makeDeps: { env, _ in CounterModule.Deps(step: env.step) }
+    )
+    return Store(
+        state: AppState(),
+        reducers: registry.makeReducers(),
+        middlewares: registry.makeMiddlewares(),
+        env: AppEnv()
+    )
+}
+```
+
+A complete app with three modules that react to each other is in
+[test_app.swift](Tests/miniTCATests/test_app.swift); the tests next to it
+exercise every route.
+
+### Guidelines
+
+- Match only the foreign actions the module really reacts to; list them in its
+  route, next to its own case.
+- Keep `makeDeps` cheap and free of side effects: it may run twice per action.
+- Put asynchronous work and follow-up actions in `middleware`, never in
+  `reduce`.
+
+## Reference
 
 ```swift
 public protocol Module: Sendable {
@@ -21,91 +168,15 @@ public protocol Module: Sendable {
     associatedtype ModuleDeps: Sendable
 
     func reduce(_ state: ModuleState, action: ModuleAction, deps: ModuleDeps) -> ModuleState
-
-    func middleware(
-        _ state: ModuleState,
-        action: ModuleAction,
-        deps: ModuleDeps
-    ) async -> AsyncStream<ModuleAction>
+    func middleware(_ state: ModuleState, action: ModuleAction, deps: ModuleDeps) async -> AsyncStream<ModuleAction>
 }
-```
 
-The reducer is pure and synchronous. The middleware receives the post-reducer
-state snapshot and may emit local follow-up actions.
-
-## CasePath
-
-`CasePath` is the only action routing primitive:
-
-```swift
 public struct CasePath<Root, Value>: Sendable {
     public let extract: @Sendable (Root) -> Value?
     public let embed: @Sendable (Value) -> Root
-}
-```
-
-`extract` may handle both the module's own global case and selected foreign
-global actions. That means cross-module reactions are described in one place:
-the module's action route.
-
-```swift
-let toggleRoute = CasePath<AppAction, ToggleAction>(
-    extract: { action in
-        switch action {
-        case let .toggle(value):
-            value
-
-        case .counter(.increment):
-            .checkTurnOn
-
-        default:
-            nil
-        }
-    },
-    embed: { localAction in
-        .toggle(localAction)
-    }
-)
-```
-
-The rule is simple:
-
-```text
-GlobalAction -> CasePath.extract -> LocalAction? -> local reducer/middleware
-Local middleware output -> CasePath.embed -> GlobalAction
-```
-
-## AnyModule
-
-`AnyModule` adapts a local module to the global store by:
-
-- pulling local state through `WritableKeyPath<GlobalState, LocalState>`;
-- mapping global actions to local actions through `CasePath.extract`;
-- injecting dependencies through `makeDeps(GlobalEnv, GlobalState)`;
-- embedding local middleware emissions through `CasePath.embed`.
-
-The core behavior is equivalent to:
-
-```swift
-guard let localAction = route.extract(globalAction) else {
-    return globalState
+    public init(extract: @Sendable @escaping (Root) -> Value?, embed: @Sendable @escaping (Value) -> Root)
 }
 
-let localState = globalState[keyPath: stateKeyPath]
-let deps = makeDeps(globalEnv, globalState)
-let nextLocalState = module.reduce(localState, action: localAction, deps: deps)
-```
-
-For middleware output:
-
-```swift
-let stream = await module.middleware(localState, action: localAction, deps: deps)
-return stream.map(route.embed)
-```
-
-## ModuleRegistry
-
-```swift
 public final class ModuleRegistry<GlobalState, GlobalAction: Sendable, GlobalEnv: Sendable> {
     public init()
 
@@ -116,187 +187,7 @@ public final class ModuleRegistry<GlobalState, GlobalAction: Sendable, GlobalEnv
         makeDeps: @Sendable @escaping (GlobalEnv, GlobalState) -> F.ModuleDeps
     )
 
-    public func makeReducers(
-    ) -> [@Sendable (GlobalState, GlobalAction, GlobalEnv) -> GlobalState]
-
-    public func makeMiddlewares(
-    ) -> [@Sendable (GlobalState, GlobalAction, GlobalEnv) async -> AsyncStream<GlobalAction>]
-}
-```
-
-## Semantics
-
-Reducers for all registered modules run before middlewares for the current
-global action. Therefore a module middleware sees the post-reducer global state
-snapshot when `makeDeps` is called.
-
-Reducers run in registration order, each on the state the previous one
-returned. So in the reducer path `makeDeps` of a later module sees what earlier
-modules wrote for this action; in the middleware path every `makeDeps` sees the
-same final state. Like `CombineReducers` in TCA, order is part of the
-semantics: register a module after the ones whose output its deps read.
-
-When a foreign global action is mapped by `CasePath.extract`, it is handled
-directly by that module during the same store pass. It is not re-dispatched as a
-separate global action. This keeps routing explicit and removes an extra queue
-hop.
-
-## Best practices
-
-- Keep `makeDeps` O(1) and side-effect free. For every action its module
-  extracts, it runs twice: once in the reducer path, once in the middleware path.
-- Keep `CasePath.extract` explicit and colocated with the global action type or
-  module registration.
-- Match only the foreign actions the module really owns semantically.
-- Use middleware output for asynchronous or follow-up local actions.
-- Test through `stateStream()` with predicate waits instead of arbitrary sleeps.
-
-## End-to-end example
-
-```swift
-public struct CounterState: Equatable, Sendable {
-    public var value: Int
-}
-
-public enum CounterAction: Sendable {
-    case increment(by: Int)
-    case reset
-}
-
-public struct CounterDeps: Sendable {
-    public var base: Int
-}
-
-public struct CounterModule: Module {
-    public func reduce(_ state: CounterState, action: CounterAction, deps: CounterDeps) -> CounterState {
-        var next = state
-        switch action {
-        case let .increment(by: delta):
-            next.value += delta + deps.base
-
-        case .reset:
-            next.value = 0
-        }
-        return next
-    }
-
-    public func middleware(_ state: CounterState, action: CounterAction, deps: CounterDeps) async -> AsyncStream<CounterAction> {
-        .none
-    }
-}
-
-public struct ToggleState: Equatable, Sendable {
-    public var isOn: Bool
-}
-
-public enum ToggleAction: Sendable {
-    case set(Bool)
-    case checkTurnOn
-}
-
-public struct ToggleDeps: Sendable {
-    public var counterValue: Int
-}
-
-public struct ToggleModule: Module {
-    public func reduce(_ state: ToggleState, action: ToggleAction, deps: ToggleDeps) -> ToggleState {
-        var next = state
-        switch action {
-        case let .set(flag):
-            next.isOn = flag
-
-        case .checkTurnOn:
-            break
-        }
-        return next
-    }
-
-    public func middleware(_ state: ToggleState, action: ToggleAction, deps: ToggleDeps) async -> AsyncStream<ToggleAction> {
-        switch action {
-        case .checkTurnOn:
-            // deps come from the post-reducer state: the increment is already in
-            let shouldTurnOn = deps.counterValue % 3 == 0
-            return shouldTurnOn ? .just(.set(true)) : .none
-
-        case .set:
-            return .none
-        }
-    }
-}
-
-public struct AppState: Equatable, Sendable {
-    public var counter: CounterState
-    public var toggle: ToggleState
-}
-
-public enum AppAction: Sendable {
-    case counter(CounterAction)
-    case toggle(ToggleAction)
-}
-
-public struct AppEnv: Sendable {
-    public var base: Int
-}
-
-public func makeStore() -> Store<AppState, AppAction, AppEnv> {
-    let environment = AppEnv(base: 42)
-    let registry = ModuleRegistry<AppState, AppAction, AppEnv>()
-
-    registry.register(
-        CounterModule(),
-        state: \.counter,
-        action: .init(
-            extract: { action in
-                switch action {
-                case let .counter(value):
-                    value
-
-                case .toggle(.set(true)):
-                    .reset
-
-                default:
-                    nil
-                }
-            },
-            embed: { .counter($0) }
-        ),
-        makeDeps: { environment, _ in
-            CounterDeps(base: environment.base)
-        }
-    )
-
-    registry.register(
-        ToggleModule(),
-        state: \.toggle,
-        action: .init(
-            extract: { action in
-                switch action {
-                case let .toggle(value):
-                    value
-
-                case .counter(.increment):
-                    .checkTurnOn
-
-                default:
-                    nil
-                }
-            },
-            embed: { .toggle($0) }
-        ),
-        makeDeps: { _, state in
-            ToggleDeps(counterValue: state.counter.value)
-        }
-    )
-
-    return Store(
-        state: AppState(
-            counter: CounterState(value: 0),
-            toggle: ToggleState(isOn: false)
-        ),
-        reducers: registry.makeReducers(),
-        middlewares: registry.makeMiddlewares(),
-        env: environment,
-        logger: nil
-    )
+    public func makeReducers() -> [@Sendable (GlobalState, GlobalAction, GlobalEnv) -> GlobalState]
+    public func makeMiddlewares() -> [@Sendable (GlobalState, GlobalAction, GlobalEnv) async -> AsyncStream<GlobalAction>]
 }
 ```
