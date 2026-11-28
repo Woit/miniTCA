@@ -121,8 +121,7 @@ public final class ModuleRegistry<GlobalState, GlobalAction: Sendable, GlobalEnv
     )
 
     public func makeReducers(
-        _ env: GlobalEnv
-    ) -> [@Sendable (GlobalState, GlobalAction) -> GlobalState]
+    ) -> [@Sendable (GlobalState, GlobalAction, GlobalEnv) -> GlobalState]
 
     public func makeMiddlewares(
     ) -> [@Sendable (GlobalState, GlobalAction, GlobalEnv) async -> AsyncStream<GlobalAction>]
@@ -134,6 +133,12 @@ public final class ModuleRegistry<GlobalState, GlobalAction: Sendable, GlobalEnv
 Reducers for all registered modules run before middlewares for the current
 global action. Therefore a module middleware sees the post-reducer global state
 snapshot when `makeDeps` is called.
+
+Reducers run in registration order, each on the state the previous one
+returned. So in the reducer path `makeDeps` of a later module sees what earlier
+modules wrote for this action; in the middleware path every `makeDeps` sees the
+same final state. Like `CombineReducers` in TCA, order is part of the
+semantics: register a module after the ones whose output its deps read.
 
 When a foreign global action is mapped by `CasePath.extract`, it is handled
 directly by that module during the same store pass. It is not re-dispatched as a
@@ -299,7 +304,7 @@ public func makeStore() -> Store<AppState, AppAction, AppEnv> {
             counter: CounterState(value: 0),
             toggle: ToggleState(isOn: false)
         ),
-        reducers: registry.makeReducers(environment),
+        reducers: registry.makeReducers(),
         middlewares: registry.makeMiddlewares(),
         env: environment,
         logger: nil

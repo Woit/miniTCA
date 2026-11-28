@@ -37,12 +37,8 @@ public final class ModuleRegistry<GlobalState, GlobalAction: Sendable, GlobalEnv
         list.append(anyModule)
     }
 
-    public func makeReducers(_ env: GlobalEnv) -> [@Sendable (GlobalState, GlobalAction) -> GlobalState] {
-        list.map { module in
-            { state, action in
-                module.reduce(state, action, env)
-            }
-        }
+    public func makeReducers() -> [@Sendable (GlobalState, GlobalAction, GlobalEnv) -> GlobalState] {
+        list.map { $0.reduce }
     }
 
     public func makeMiddlewares() -> [@Sendable (GlobalState, GlobalAction, GlobalEnv) async -> AsyncStream<GlobalAction>] {

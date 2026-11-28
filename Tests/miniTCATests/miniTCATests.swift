@@ -332,7 +332,7 @@ func registration_OrderDoesNotAffectFinalSemantics() async {
 
         return Store(
             state: AppState(),
-            reducers: registry.makeReducers(env),
+            reducers: registry.makeReducers(),
             middlewares: registry.makeMiddlewares(),
             env: env,
             logger: nil
@@ -444,7 +444,7 @@ func store_IsReleasedWithLiveEffectAndSubscriber() async throws {
     do {
         let store = Store<Int, Int, Void>(
             state: 0,
-            reducers: [{ state, action in state + action }],
+            reducers: [{ state, action, _ in state + action }],
             middlewares: [{ _, _, _ in AsyncStream { _ in } }], // effect that never finishes
             env: ()
         )
@@ -456,4 +456,20 @@ func store_IsReleasedWithLiveEffectAndSubscriber() async throws {
 
     #expect(weakStore == nil)
     _ = states
+}
+
+@Test
+func moduleReducer_ReadsTheEnvironmentPassedToStore() async {
+    struct EnvEcho: Module {
+        var reduce: @Sendable (Int, Int, Int) -> Int { { _, _, deps in deps } }
+        var middleware: @Sendable (Int, Int, Int) async -> AsyncStream<Int> { { _, _, _ in .none } }
+    }
+    let registry = ModuleRegistry<Int, Int, Int>()
+    registry.register(EnvEcho(), state: \.self, action: .init(extract: { $0 }, embed: { $0 }), makeDeps: { env, _ in env })
+    let store = Store(state: 0, reducers: registry.makeReducers(), middlewares: registry.makeMiddlewares(), env: 7)
+    let states = await store.stateStream()
+
+    await store.send(1)
+
+    #expect(await waitUntil(stream: states, timeoutMs: 800) { $0 == 7 } == 7)
 }

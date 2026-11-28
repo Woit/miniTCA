@@ -1,6 +1,6 @@
 // MARK: - Store
 public final actor Store<State: Equatable & Sendable, Action: Sendable, Environment: Sendable> {
-    public typealias Reducer = @Sendable (State, Action) -> State
+    public typealias Reducer = @Sendable (State, Action, Environment) -> State
     public typealias Effect = AsyncStream<Action>
     public typealias Middleware = @Sendable (State, Action, Environment) async -> Effect
 
@@ -67,7 +67,7 @@ public final actor Store<State: Equatable & Sendable, Action: Sendable, Environm
     private func process(_ action: Action) {
         // reduce state and collect effects
         let newState = reducers.reduce(_state) { state, reducer in
-            reducer(state, action)
+            reducer(state, action, self.env)
         }
 
         // log state and action if logger is provided

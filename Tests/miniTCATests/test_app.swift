@@ -249,7 +249,7 @@ func makeStore() -> miniTCA.Store<AppState, AppAction, AppEnv> {
         }
     )
 
-    let reducers = registry.makeReducers(appEnv)
+    let reducers = registry.makeReducers()
     let middlewares = registry.makeMiddlewares()
 
     return Store(

@@ -19,14 +19,15 @@ action being processed.
 ## Function signatures
 
 ```swift
-public typealias Reducer<State, Action> =
-    (State, Action) -> State
+public typealias Reducer<State, Action, Environment> =
+    (State, Action, Environment) -> State
 
 public typealias Middleware<State, Action, Environment> =
     (State, Action, Environment) async -> AsyncStream<Action>
 ```
 
-- Reducers are pure and return a new State.
+- Reducers are pure and return a new State. They get the same `Environment` the
+  Store was created with, so reducers and middlewares never see different ones.
 - Middlewares are async and return an AsyncStream<Action>. Use .none when there
   is nothing to emit.
 
@@ -61,7 +62,7 @@ public struct AppEnvironment: Sendable {
 }
 
 public enum AppLogic {
-    public static func reduce(state: AppState, action: AppAction) -> AppState {
+    public static func reduce(state: AppState, action: AppAction, environment: AppEnvironment) -> AppState {
         var next: AppState = state
         switch action {
         case .increment:
