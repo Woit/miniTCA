@@ -21,7 +21,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: swift format lint --strict -r Sources Tests Package.swift
-      - run: swift test --sanitize=thread
       - run: >
           swift test -Xswiftc -warnings-as-errors
           -Xswiftc -enable-upcoming-feature -Xswiftc ExistentialAny
@@ -34,5 +33,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: swift test -Xswiftc -warnings-as-errors
+      - run: swift test --sanitize=thread
       - run: xcodebuild build -scheme miniTCA -destination 'generic/platform=iOS'
       - run: xcodebuild build -scheme miniTCA -destination 'generic/platform=watchOS'
