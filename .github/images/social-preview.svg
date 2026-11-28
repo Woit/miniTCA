@@ -4,8 +4,8 @@
 
   <g font-family="-apple-system, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif">
     <text x="88" y="284" font-size="76" font-weight="700" fill="#1f2328">miniTCA</text>
-    <text x="90" y="336" font-size="28" fill="#59636e">An actor-based, TCA-style</text>
-    <text x="90" y="372" font-size="28" fill="#59636e">store for Swift 6</text>
+    <text x="90" y="336" font-size="28" fill="#59636e">A tiny, actor-based,</text>
+    <text x="90" y="372" font-size="28" fill="#59636e">TCA-style store for Swift 6</text>
   </g>
 
   <svg x="476" y="99" width="816" height="442" viewBox="0 0 960 520">
