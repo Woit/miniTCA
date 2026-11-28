@@ -246,7 +246,7 @@ func noopAction_ProducesNoStateChange() async {
 }
 
 @Test
-func registration_OrderDoesNotAffectFinalSemantics() async {
+func registration_OrderIsIrrelevantWhenDepsAreReadOnlyByMiddleware() async {
     let storeA = makeStore()
     let statesA = await storeA.stateStream()
 
@@ -472,4 +472,31 @@ func moduleReducer_ReadsTheEnvironmentPassedToStore() async {
     await store.send(1)
 
     #expect(await waitUntil(stream: states, timeoutMs: 800) { $0 == 7 } == 7)
+}
+
+@Test
+func registration_OrderDecidesWhatReducerDepsSee() async {
+    struct Pair: Equatable { var source = 0, copy = 0 }
+    struct Writer: Module {
+        var reduce: @Sendable (Int, Void, Void) -> Int { { _, _, _ in 1 } }
+        var middleware: @Sendable (Int, Void, Void) async -> AsyncStream<Void> { { _, _, _ in .none } }
+    }
+    struct Copier: Module {
+        var reduce: @Sendable (Int, Void, Int) -> Int { { _, _, deps in deps } }
+        var middleware: @Sendable (Int, Void, Int) async -> AsyncStream<Void> { { _, _, _ in .none } }
+    }
+    func copied(writerFirst: Bool) async -> Int? {
+        let registry = ModuleRegistry<Pair, Void, Void>()
+        let route = CasePath<Void, Void>(extract: { $0 }, embed: { $0 })
+        let writer = { registry.register(Writer(), state: \.source, action: route, makeDeps: { _, _ in }) }
+        let copier = { registry.register(Copier(), state: \.copy, action: route, makeDeps: { _, state in state.source }) }
+        if writerFirst { writer(); copier() } else { copier(); writer() }
+        let store = Store(state: Pair(), reducers: registry.makeReducers(), middlewares: registry.makeMiddlewares(), env: ())
+        let states = await store.stateStream()
+        await store.send(())
+        return await waitUntil(stream: states, timeoutMs: 800) { $0.source == 1 }?.copy
+    }
+
+    #expect(await copied(writerFirst: true) == 1)
+    #expect(await copied(writerFirst: false) == 0)
 }
