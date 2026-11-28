@@ -35,8 +35,7 @@ public typealias Middleware<State, Action, Environment> =
 - Action cost is *O*(number of reducers + number of middlewares). Keep reducers
   trivial when the action does not belong to them.
 
-- Middlewares only create work when they actually handle the action or have
-  effects to emit.
+- Every action starts one task per middleware, even if it returns `.none`.
 
 - AsyncStream.merge is handy, but if you expect large bursts, batch inside a
   middleware to reduce emission pressure.
@@ -84,7 +83,7 @@ public let store: Store<AppState, AppAction, AppEnvironment> = Store(
     state: AppState(counter: 0),
     reducers: [AppLogic.reduce],
     middlewares: [AppLogic.middleware],
-    environment: AppEnvironment(
+    env: AppEnvironment(
         now: { Date() }
     ),
     logger: nil
@@ -99,8 +98,8 @@ multiple tasks is safe.
 Send actions to the store to trigger state updates:
 
 ```swift
-store.send(.increment)
-store.send(.decrement)
+await store.send(.increment)
+await store.send(.decrement)
 ```
 
 ## Observing State
@@ -164,8 +163,8 @@ let merged: AsyncStream<AppAction> = AsyncStream.merge([
 Subscribe **before** sending to avoid missing the first update:
 
 ```swift
-let states: AsyncStream<AppState> = await store.stateStream() await
-store.send(.increment)
+let states: AsyncStream<AppState> = await store.stateStream()
+await store.send(.increment)
 ```
 
 Prefer waiting for a predicate on the state stream instead of fixed sleeps.
